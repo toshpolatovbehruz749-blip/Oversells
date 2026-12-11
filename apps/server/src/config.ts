@@ -129,6 +129,13 @@ const schema = z.object({
   /** Read by the Anthropic SDK itself; set to point at a proxy or a test mock. */
   ANTHROPIC_BASE_URL: z.string().url().optional(),
   AI_MODEL: z.string().default('claude-opus-5-5'),
+  /** Which AI answers: Claude (ANTHROPIC_API_KEY) or Google Gemini (GEMINI_API_KEY). */
+  AI_PROVIDER: z.enum(['claude', 'gemini']).default('claude'),
+  GEMINI_API_KEY: z.string().optional(),
+  /** A Gemini model on the free tier by default. */
+  GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
+  /** Points the Gemini client at a proxy or a test mock. */
+  GEMINI_BASE_URL: z.string().url().optional(),
   /** AI requests per user and day (UTC); admins can override it per user. */
   AI_DAILY_LIMIT: z.coerce.number().int().nonnegative().default(30),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),

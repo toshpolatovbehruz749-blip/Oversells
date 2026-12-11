@@ -40,6 +40,7 @@ import { VersionService } from './versions/version-service.js';
 import { CommentService } from './comments/comment-service.js';
 import { SyncTexService } from './synctex/synctex-service.js';
 import { AnthropicAiClient, type AiClient } from './ai/ai-client.js';
+import { GeminiAiClient } from './ai/gemini-client.js';
 import { AiService } from './ai/ai-service.js';
 import { registerAiRoutes } from './ai/routes.js';
 import { QuotaService } from './admin/quotas.js';
@@ -195,7 +196,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<BuiltApp> {
   let aiClient: AiClient | null = null;
   if (config.AI_ENABLED) {
     if (opts.aiClient) aiClient = opts.aiClient;
-    else if (config.ANTHROPIC_API_KEY) {
+    else if (config.AI_PROVIDER === 'gemini') {
+      if (config.GEMINI_API_KEY) {
+        aiClient = new GeminiAiClient({
+          apiKey: config.GEMINI_API_KEY,
+          model: config.GEMINI_MODEL,
+          timeoutMs: config.AI_TIMEOUT_MS,
+          baseURL: config.GEMINI_BASE_URL,
+        });
+      } else app.log.warn('AI_PROVIDER is gemini but GEMINI_API_KEY is not set; AI assistance stays off');
+    } else if (config.ANTHROPIC_API_KEY) {
       aiClient = new AnthropicAiClient({
         apiKey: config.ANTHROPIC_API_KEY,
         model: config.AI_MODEL,
