@@ -17,6 +17,8 @@ const SharedProjectPage = lazy(() =>
   import('./pages/SharedProjectPage').then((m) => ({ default: m.SharedProjectPage })),
 );
 
+const StudentTestPage = lazy(() => import('./pages/StudentTestPage').then((m) => ({ default: m.StudentTestPage })));
+const OnlineTestsPage = lazy(() => import('./pages/OnlineTestsPage').then((m) => ({ default: m.OnlineTestsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
@@ -77,6 +79,24 @@ createRoot(document.getElementById('root')!).render(
                   <RequireAuth>
                     <Suspense fallback={loading}>
                       <AdminPage />
+                    </Suspense>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/t/:token"
+                element={
+                  <Suspense fallback={loading}>
+                    <StudentTestPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/online"
+                element={
+                  <RequireAuth>
+                    <Suspense fallback={loading}>
+                      <OnlineTestsPage />
                     </Suspense>
                   </RequireAuth>
                 }

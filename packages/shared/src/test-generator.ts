@@ -238,6 +238,34 @@ export function generateTest(questions: TestQuestion[], opts: TestOptions): Gene
   return { tex: out.join('\n'), key };
 }
 
+/** A question as a student sees it in an online test: no mark of the right answer. */
+export interface OnlineQuestion {
+  text: string;
+  options: string[];
+}
+
+/**
+ * One student's own variant of an online test: numbers drawn and order shuffled from the seed;
+ * `key` holds the index of the right option of each question (kept on the server).
+ */
+export function studentVariant(
+  questions: TestQuestion[],
+  seed: number,
+  opts: { shuffleQuestions: boolean; shuffleOptions: boolean },
+): { questions: OnlineQuestion[]; key: number[]; order: number[] } {
+  const rnd = random(seed);
+  const order = opts.shuffleQuestions ? shuffled(questions, rnd) : questions;
+  const out: OnlineQuestion[] = [];
+  const key: number[] = [];
+  for (const raw of order) {
+    const q = withNumbers(raw, rnd);
+    const options = opts.shuffleOptions ? shuffled(q.options, rnd) : q.options;
+    out.push({ text: q.text, options: options.map((o) => o.text) });
+    key.push(options.findIndex((o) => o.correct));
+  }
+  return { questions: out, key, order: order.map((q) => questions.indexOf(q)) };
+}
+
 /** The question with this variant's numbers; answers that came out equal get new numbers. */
 function withNumbers(q: TestQuestion, rnd: () => number): TestQuestion {
   if (!q.params) return q;

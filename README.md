@@ -780,6 +780,23 @@ and filter, tick questions or pick N at random, then **Add to file** or
 **Make a test**: the picked questions go into `bank-savollar.tex` and the
 Test dialog opens with it.
 
+#### Online tests
+
+In the bank, tick questions and press **🌐 Online test**: give a title and a
+time limit (or none). The **Online tests** page (projects page →
+🌐 Onlayn testlar) shows the link to give to students. A student opens it on a
+phone, types a name and solves an own variant (numbers drawn and order
+shuffled per student); the score is counted on the server and shown at once,
+with the right answers marked (the teacher can turn that off). A reload or a
+closed tab comes back to the same variant; when the time is up the answers
+are handed in. The teacher sees who scored what (refreshed every 10 s), the
+share of right answers per question, can close the test, delete a result to
+let a student start again, and download the results as CSV (Excel).
+
+With the desktop app, phones reach the computer over the same Wi-Fi: run
+`sh desktop/phone.sh on` once and use the computer's Wi-Fi address instead of
+`localhost` in the link.
+
 ### Graphs and charts
 
 **📈 Grafik** (editor toolbar): a function graph (several functions, one per

@@ -1,6 +1,10 @@
 import type { TestRequest } from '../components/TestDialog';
 import type {
   BankQuestionDTO,
+  OnlineAttemptStart,
+  OnlineResult,
+  OnlineResultsDTO,
+  OnlineTestDTO,
   AiImageLatexDTO,
   PageDesignSpec,
   CoverSpec,
@@ -196,6 +200,22 @@ export const api = {
     request<{ questions: BankQuestionDTO[]; available: number }>('POST', '/api/bank/random', f),
   bankImport: (body: { text: string; topic?: string; grade?: number; difficulty?: number }) =>
     request<{ added: number; skipped: number; problems: Array<{ line: number; code: string; message?: string }> }>('POST', '/api/bank/import', body),
+  onlineCreate: (body: { title: string; source: string; timeLimitMin: number | null; shuffleQuestions?: boolean; shuffleOptions?: boolean; showAnswers?: boolean }) =>
+    request<{ test: OnlineTestDTO; problems: Array<{ line: number; code: string }> }>('POST', '/api/online-tests', body),
+  onlineList: () => request<{ tests: OnlineTestDTO[] }>('GET', '/api/online-tests').then((r) => r.tests),
+  onlineResults: (id: string) => request<OnlineResultsDTO>('GET', `/api/online-tests/${encodeURIComponent(id)}`),
+  onlineUpdate: (id: string, patch: { open?: boolean; showAnswers?: boolean }) =>
+    request<{ test: OnlineTestDTO }>('PATCH', `/api/online-tests/${encodeURIComponent(id)}`, patch).then((r) => r.test),
+  onlineDelete: (id: string) => request<void>('DELETE', `/api/online-tests/${encodeURIComponent(id)}`),
+  onlineDeleteAttempt: (id: string, attempt: string) =>
+    request<void>('DELETE', `/api/online-tests/${encodeURIComponent(id)}/attempts/${encodeURIComponent(attempt)}`),
+  onlineInfo: (token: string) =>
+    request<{ title: string; questions: number; timeLimitMin: number | null; open: boolean }>('GET', `/api/public/online/${encodeURIComponent(token)}`),
+  onlineStart: (token: string, name: string) => request<OnlineAttemptStart>('POST', `/api/public/online/${encodeURIComponent(token)}/start`, { name }),
+  onlineResume: (attempt: string, secret: string) =>
+    request<OnlineAttemptStart>('POST', `/api/public/online/attempts/${encodeURIComponent(attempt)}/resume`, { secret }),
+  onlineSubmit: (attempt: string, secret: string, answers: Array<number | null>) =>
+    request<OnlineResult>('POST', `/api/public/online/attempts/${encodeURIComponent(attempt)}/submit`, { secret, answers }),
   bankDelete: (qid: string) => request<void>('DELETE', `/api/bank/${encodeURIComponent(qid)}`),
   dictionary: () => request<{ words: string[] }>('GET', '/api/me/dictionary').then((r) => r.words),
   addWord: (word: string) => request<{ word: string }>('POST', '/api/me/dictionary', { word }),

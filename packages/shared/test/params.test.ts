@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatFraction, formatNumber, instantiate, parseParams, ParamError, sampleParams } from '../src/params.js';
-import { generateTest, parseBank } from '../src/test-generator.js';
+import { generateTest, parseBank, studentVariant } from '../src/test-generator.js';
 
 const r = String.raw;
 /** A fixed sequence of "random" numbers. */
@@ -98,5 +98,35 @@ describe('tests with parameters', () => {
       expect(v).not.toContain('\\son');
     });
     expect(asked.size).toBeGreaterThan(3);
+  });
+});
+
+describe('online test variants', () => {
+  it('gives each seed its own numbers and order, the key pointing at the right option', () => {
+    const { questions } = parseBank(r`
+\begin{savol}
+  \parametrlar{a = 2..9, b = 11..19}
+  $\son{a} \cdot \son{b}$
+  \togri{$\son{a*b}$}
+  \variant{$\son{a*b+1}$}
+  \variant{$\son{a*b-1}$}
+\end{savol}
+\begin{savol}
+  Ikki
+  \togri{2}
+  \variant{3}
+\end{savol}`);
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 8; seed++) {
+      const v = studentVariant(questions, seed, { shuffleQuestions: true, shuffleOptions: true });
+      expect(v.questions).toHaveLength(2);
+      v.questions.forEach((q, i) => {
+        const m = /\$(\d) \\cdot (\d+)\$/.exec(q.text);
+        expect(q.options[v.key[i]!]).toBe(m ? `$${Number(m[1]) * Number(m[2])}$` : '2');
+        if (m) seen.add(q.text);
+      });
+      expect(studentVariant(questions, seed, { shuffleQuestions: true, shuffleOptions: true })).toEqual(v);
+    }
+    expect(seen.size).toBeGreaterThan(3);
   });
 });

@@ -70,6 +70,7 @@ model User {
   aiRequests     AiRequest[]
   designs        Design[]
   bankQuestions  BankQuestion[]
+  onlineTests    OnlineTest[]
 }
 
 /// A design made by a user (built-in designs live in apps/server/designs/*.json).
@@ -125,6 +126,49 @@ model BankQuestion {
 
   @@unique([userId, hash])
   @@index([userId, topic])
+}
+
+/// An online test: students open /t/<token> on a phone, type a name and solve their own
+/// variant; the score is counted on the server. `questions` is TestQuestion[] (packages/shared).
+model OnlineTest {
+  id               String          @id @default(cuid())
+  userId           String
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title            String          @db.VarChar(200)
+  token            String          @unique @db.VarChar(40)
+  questions        Json
+  count            Int
+  shuffleQuestions Boolean         @default(true)
+  shuffleOptions   Boolean         @default(true)
+  timeLimitMin     Int?
+  showAnswers      Boolean         @default(true)
+  open             Boolean         @default(true)
+  createdAt        DateTime        @default(now())
+  attempts         OnlineAttempt[]
+
+  @@index([userId, createdAt])
+}
+
+/// One student's try: its variant comes from `seed`; `key` and `order` say which option is
+/// right and which bank question each one is. `secretHash` is the SHA-256 of the token the
+/// student's browser keeps to come back and to hand in.
+model OnlineAttempt {
+  id         String     @id @default(cuid())
+  testId     String
+  test       OnlineTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+  name       String     @db.VarChar(80)
+  seed       Int
+  secretHash String     @db.VarChar(64)
+  key        Json
+  order      Json
+  answers    Json?
+  score      Int?
+  total      Int
+  late       Boolean    @default(false)
+  startedAt  DateTime   @default(now())
+  finishedAt DateTime?
+
+  @@index([testId, startedAt])
 }
 
 /// A word the user added to their personal spell-check dictionary.

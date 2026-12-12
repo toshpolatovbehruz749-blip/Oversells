@@ -714,6 +714,23 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
     }
   };
 
+  /** An online test of the picked bank questions: asks a title and a time limit, then opens its page. */
+  const makeOnline = async (code: string) => {
+    const title = await dialog.prompt(t('online.askTitle'), project?.name ?? '');
+    if (!title?.trim()) return;
+    const minutes = await dialog.prompt(t('online.askTime'), '', t('online.askTimeHint'));
+    if (minutes === null) return;
+    const limit = Number.parseInt(minutes, 10);
+    try {
+      const res = await api.onlineCreate({ title: title.trim(), source: code, timeLimitMin: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 600) : null });
+      setBankOpen(false);
+      toast(t('online.created'));
+      window.open(`/online#${res.test.id}`, '_blank');
+    } catch (err) {
+      toast(errorMessage(err));
+    }
+  };
+
   const makeTest = async (req: TestRequest) => {
     setTestBusy(true);
     try {
@@ -1603,6 +1620,7 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
             editor.current?.insertAtCursor(code);
           }}
           onMakeTest={makeBankFile}
+          onOnline={makeOnline}
           onClose={() => setBankOpen(false)}
         />
       )}

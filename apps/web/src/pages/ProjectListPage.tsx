@@ -156,6 +156,9 @@ export function ProjectListPage() {
           <Link to="/new" className="button primary" data-testid="new-project">
             + {t('projects.new')}
           </Link>
+          <Link to="/online" className="button" data-testid="online-tests-link">
+            🌐 {t('online.title')}
+          </Link>
           <button onClick={() => wordInput.current?.click()} disabled={importing} title={t('projects.importWordHint')} data-testid="import-word">
             {importing ? t('projects.importingWord') : `📄 ${t('projects.importWord')}`}
           </button>

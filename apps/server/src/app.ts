@@ -50,6 +50,7 @@ import { BackupService } from './backups/backup-service.js';
 import { DesignService, builtInDesignPackages, resolveDesignsDir } from './designs/design-service.js';
 import { registerDesignRoutes } from './designs/routes.js';
 import { registerBankRoutes } from './bank/routes.js';
+import { registerOnlineTestRoutes } from './online/routes.js';
 import { desktopCorelDraw, desktopInDesign, registerPageDesignRoutes } from './page-design/routes.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -309,6 +310,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<BuiltApp> {
   await registerAiRoutes(app, ai, services.access, config.PAGE_DESIGN_ENABLED);
   await registerDesignRoutes(app, { designs, access: services.access, files: services.files, docs, prisma });
   await registerBankRoutes(app, { prisma });
+  await registerOnlineTestRoutes(app, { prisma });
   // Features still behind a flag; the client asks which ones are on.
   app.get('/api/features', async () => ({
     features: {

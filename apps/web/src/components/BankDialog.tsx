@@ -13,13 +13,15 @@ interface Props {
   onInsert(code: string): void;
   /** Writes the questions into a bank file of the project and opens the test dialog. */
   onMakeTest(code: string): Promise<void>;
+  /** Makes an online test of the questions. */
+  onOnline(code: string): Promise<void>;
   onClose(): void;
 }
 
 const GRADES = Array.from({ length: 11 }, (_, i) => i + 1);
 
 /** "Savollar banki": the teacher's own questions kept outside projects, by topic, grade and difficulty. */
-export function BankDialog({ currentText, canInsert, onInsert, onMakeTest, onClose }: Props) {
+export function BankDialog({ currentText, canInsert, onInsert, onMakeTest, onOnline, onClose }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const [filter, setFilter] = useState<BankFilter>({});
@@ -214,6 +216,17 @@ export function BankDialog({ currentText, canInsert, onInsert, onMakeTest, onClo
           <button onClick={onClose}>{t('share.close')}</button>
           <button disabled={!canInsert || picked.size === 0} onClick={() => onInsert(code())} data-testid="bank-insert">
             {t('bank.insert')}
+          </button>
+          <button
+            disabled={busy || picked.size === 0}
+            onClick={() => {
+              setBusy(true);
+              void onOnline(code()).finally(() => setBusy(false));
+            }}
+            title={t('online.makeHint')}
+            data-testid="bank-online"
+          >
+            🌐 {t('online.make')}
           </button>
           <button
             className="primary"
