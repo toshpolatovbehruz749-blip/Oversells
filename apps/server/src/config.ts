@@ -134,6 +134,8 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   /** A Gemini model on the free tier by default. */
   GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
+  /** Asked when GEMINI_MODEL is busy or its free daily limit is used up; empty: none. */
+  GEMINI_FALLBACK_MODEL: z.string().default('gemini-3.5-flash-lite'),
   /** Points the Gemini client at a proxy or a test mock. */
   GEMINI_BASE_URL: z.string().url().optional(),
   /** AI requests per user and day (UTC); admins can override it per user. */

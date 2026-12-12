@@ -201,6 +201,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<BuiltApp> {
         aiClient = new GeminiAiClient({
           apiKey: config.GEMINI_API_KEY,
           model: config.GEMINI_MODEL,
+          fallbackModel: config.GEMINI_FALLBACK_MODEL || undefined,
           timeoutMs: config.AI_TIMEOUT_MS,
           baseURL: config.GEMINI_BASE_URL,
         });

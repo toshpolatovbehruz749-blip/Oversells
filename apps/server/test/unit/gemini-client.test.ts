@@ -91,6 +91,26 @@ describe('GeminiAiClient', () => {
   }, 20_000);
 });
 
+describe('GeminiAiClient fallback model', () => {
+  it('asks the fallback model when the main one stays busy, and not otherwise', async () => {
+    const api = await mockGemini((n) => (n <= 2 ? { status: 503, json: {} } : { status: 200, json: answer('{"explanation":"zaxira"}') }));
+    const client = new GeminiAiClient({ apiKey: 'k', model: 'gemini-3.8-flash', fallbackModel: 'gemini-3.5-flash-lite', timeoutMs: 5000, baseURL: api.url });
+    expect((await client.complete({ system: 's', prompt: 'p', schema })).data).toEqual({ explanation: 'zaxira' });
+    expect(api.captured.map((c) => c.url)).toEqual([
+      '/v1beta/models/gemini-3.8-flash:generateContent',
+      '/v1beta/models/gemini-3.8-flash:generateContent',
+      '/v1beta/models/gemini-3.5-flash-lite:generateContent',
+    ]);
+    await api.close();
+    // A refusal is an answer: no second model for it.
+    const refused = await mockGemini(() => ({ status: 200, json: answer('{}', 'SAFETY') }));
+    const c2 = new GeminiAiClient({ apiKey: 'k', model: 'a', fallbackModel: 'b', timeoutMs: 5000, baseURL: refused.url });
+    await expect(c2.complete({ system: 's', prompt: 'p', schema })).rejects.toMatchObject({ code: 'ai_refused' });
+    expect(refused.captured).toHaveLength(1);
+    await refused.close();
+  }, 20_000);
+});
+
 describe('AI_PROVIDER=gemini', () => {
   let ctx: TestContext | undefined;
   let close: (() => Promise<void>) | undefined;

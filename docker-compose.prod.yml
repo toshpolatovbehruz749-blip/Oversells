@@ -39,6 +39,7 @@ x-app-env: &app-env
   AI_PROVIDER: ${AI_PROVIDER:-claude}
   GEMINI_API_KEY: ${GEMINI_API_KEY:-}
   GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+  GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-3.5-flash-lite}
   AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-30}
 
 services:

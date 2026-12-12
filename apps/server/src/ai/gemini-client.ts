@@ -5,6 +5,8 @@ export interface GeminiAiClientOptions {
   apiKey: string;
   /** e.g. gemini-3.8-flash */
   model: string;
+  /** Asked when the model is busy (503) or its free limit is used up (429); limits are per model. */
+  fallbackModel?: string;
   timeoutMs: number;
   /** https://generativelanguage.googleapis.com by default; a local mock in tests. */
   baseURL?: string;
@@ -29,14 +31,26 @@ const part = (a: AiAttachment) => ({ inlineData: { mimeType: a.mediaType, data: 
  * Google Gemini through its REST API (generateContent), as a second AI provider beside Claude
  * (AI_PROVIDER=gemini). The answer is constrained to the request's JSON schema
  * (responseMimeType + responseJsonSchema), so the AI features work the same with either.
- * Pictures and PDFs go inline. A busy service (429/503) is tried once more after a short wait.
+ * Pictures and PDFs go inline. A busy model (429/503) is tried once more after a short wait,
+ * then the fallback model (on the free tier each model has its own limits).
  */
 export class GeminiAiClient implements AiClient {
   constructor(private readonly opts: GeminiAiClientOptions) {}
 
   async complete(req: AiCompletionRequest): Promise<AiCompletion> {
+    const models = [this.opts.model, ...(this.opts.fallbackModel && this.opts.fallbackModel !== this.opts.model ? [this.opts.fallbackModel] : [])];
+    let res: Response | null = null;
+    for (const model of models) {
+      res = await this.post(model, req);
+      if (res.status !== 429 && res.status !== 503) break;
+    }
+    return this.read(res!);
+  }
+
+  /** One model, tried once more after two seconds when it is busy. */
+  private async post(model: string, req: AiCompletionRequest): Promise<Response> {
     const base = (this.opts.baseURL ?? 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
-    const url = `${base}/v1beta/models/${encodeURIComponent(this.opts.model)}:generateContent`;
+    const url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const body = JSON.stringify({
       systemInstruction: { parts: [{ text: req.system }] },
       contents: [{ role: 'user', parts: [...(req.attachments ?? []).map(part), { text: req.prompt }] }],
@@ -65,7 +79,11 @@ export class GeminiAiClient implements AiClient {
       break;
     }
     if (!res) throw aiUnavailable();
-    if (res.status === 429) throw new AppError(503, 'ai_busy', 'The AI service is busy or its daily free limit is used up, try again later');
+    return res;
+  }
+
+  private async read(res: Response): Promise<AiCompletion> {
+    if (res.status === 429 || res.status === 503) throw new AppError(503, 'ai_busy', 'The AI service is busy or its daily free limit is used up, try again later');
     if (!res.ok) throw aiUnavailable();
     const answer = (await res.json().catch(() => null)) as GeminiResponse | null;
     if (!answer) throw aiUnavailable('The AI answer could not be read');
