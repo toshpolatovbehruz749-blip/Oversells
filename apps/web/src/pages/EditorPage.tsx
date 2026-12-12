@@ -44,6 +44,13 @@ import { PrintDialog } from '../components/PrintDialog';
 import { PageDesignDialog } from '../components/PageDesignDialog';
 import { ImageFormulaDialog } from '../components/ImageFormulaDialog';
 import { DrawDialog } from '../components/DrawDialog';
+import { OutlinePanel } from '../components/OutlinePanel';
+import { SymbolPalette } from '../components/SymbolPalette';
+import { TableDialog } from '../components/TableDialog';
+import { createEditorEvents } from '../editor/events';
+import { resolveInput } from '../editor/outline';
+import { bibKeysIn, labelsIn, type ProjectRefs } from '../editor/references';
+import { useTheme } from '../theme';
 import { isPicture, MIN_PRINT_DPI, pictureSnippet, preparePicture, printDpi } from '../images/prepare';
 import type { PrintSpec } from '@oversells/shared';
 import type { DesignLanguage } from '@oversells/shared';
@@ -196,6 +203,12 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
   const [aiOpen, setAiOpen] = useState(false);
   const [designOpen, setDesignOpen] = useState(false);
   const [snippetsOpen, setSnippetsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(() => localStorage.getItem('oversells.palette') === '1');
+  const [tableOpen, setTableOpen] = useState(false);
+  const editorEvents = useMemo(() => createEditorEvents(), []);
+  const theme = useTheme();
+  /** \label names and .bib keys of the files that are not open, for \ref{ and \cite{. */
+  const otherRefs = useRef<ProjectRefs>({ labels: [], citations: [] });
   /** Text the "Tuzatish" dialog was opened with. */
   const [fixText, setFixText] = useState<string | null>(null);
   const [testOpen, setTestOpen] = useState(false);
@@ -332,6 +345,47 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
   }, [id, !!project, user]);
 
   const fileSession = openFile && readyFileId === openFile.id && session ? session.get(openFile.id) : null;
+
+  // Labels and bibliography keys of the other .tex / .bib files (read once per file version).
+  const refCache = useRef(new Map<string, ProjectRefs>());
+  useEffect(() => {
+    const wanted = files.filter((f) => f.kind === 'text' && /\.(tex|ltx|bib)$/i.test(f.path) && f.id !== openFile?.id).slice(0, 300);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void Promise.all(
+        wanted.map(async (f) => {
+          const key = `${f.id}:${f.updatedAt}`;
+          const hit = refCache.current.get(key);
+          if (hit) return hit;
+          try {
+            const res = await fetch(api.fileUrl(id, f.id), { credentials: 'same-origin' });
+            const text = res.ok ? await res.text() : '';
+            const refs: ProjectRefs = f.path.endsWith('.bib')
+              ? { labels: [], citations: bibKeysIn(text, f.path) }
+              : { labels: labelsIn(text, f.path), citations: [] };
+            refCache.current.set(key, refs);
+            return refs;
+          } catch {
+            return { labels: [], citations: [] };
+          }
+        }),
+      ).then((all) => {
+        if (cancelled) return;
+        otherRefs.current = { labels: all.flatMap((r) => r.labels), citations: all.flatMap((r) => r.citations) };
+      });
+    }, 800);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [files, openFile?.id, id]);
+
+  const isTexFile = /\.(tex|ltx)$/i.test(openFile?.path ?? '');
+  const togglePalette = () =>
+    setPaletteOpen((o) => {
+      localStorage.setItem('oversells.palette', o ? '0' : '1');
+      return !o;
+    });
 
   const fileThreads = useMemo(() => threads.filter((c) => c.fileId === openFile?.id), [threads, openFile]);
   const commentRanges = useMemo<CommentRange[]>(() => {
@@ -1445,6 +1499,16 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
           onClose={() => setImageOpen(false)}
         />
       )}
+      {tableOpen && (
+        <TableDialog
+          onInsert={(code) => {
+            setTableOpen(false);
+            if (code.math) editor.current?.insertMath(code.code.replace(/[{}]/g, (b) => `\\${b}`));
+            else editor.current?.insertAtCursor(code.code);
+          }}
+          onClose={() => setTableOpen(false)}
+        />
+      )}
       {draw && <DrawDialog initial={draw.edit?.drawing ?? null} onInsert={(src) => void insertDrawing(src)} onClose={() => setDraw(null)} />}
       {pageDesignOpen && project && (
         <PageDesignDialog
@@ -1550,6 +1614,26 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
           onSetMain={(f) => void updateProject({ mainFile: f.path })}
           onRenameFolder={(p) => void renameFolder(p)}
           onDeleteFolder={(p) => void deleteFolder(p)}
+          footer={
+            fileSession && isTexFile ? (
+              <OutlinePanel
+                key={openFile?.id}
+                events={editorEvents}
+                onGoto={(line) => {
+                  setMobilePane('editor');
+                  editor.current?.gotoLine(line);
+                }}
+                onOpenFile={(name) => {
+                  const path = resolveInput(name, files.map((f) => f.path));
+                  const f = path ? files.find((x) => x.path === path) : undefined;
+                  if (!f) return false;
+                  setMobilePane('editor');
+                  void open(f);
+                  return true;
+                }}
+              />
+            ) : null
+          }
         />
 
         <div
@@ -1622,6 +1706,24 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
                     />
                   )}
                 </span>
+              )}
+              {fileSession && canEdit && isTexFile && (
+                <button
+                  className={`small${paletteOpen ? ' active' : ''}`}
+                  aria-pressed={paletteOpen}
+                  onClick={togglePalette}
+                  data-testid="palette-button"
+                  title={t('palette.hint')}
+                >
+                  <span className="tool-icon" aria-hidden="true">Σ</span>
+                  <span className="tool-label">{t('palette.button')}</span>
+                </button>
+              )}
+              {fileSession && canEdit && isTexFile && (
+                <button className="small" onClick={() => setTableOpen(true)} data-testid="table-button" title={t('table.hint')}>
+                  <span className="tool-icon" aria-hidden="true">▦</span>
+                  <span className="tool-label">{t('table.button')}</span>
+                </button>
               )}
               {canEdit && user && (
                 <button
@@ -1725,6 +1827,9 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
               </div>
             </div>
           )}
+          {paletteOpen && fileSession && canEdit && isTexFile && (
+            <SymbolPalette onInsert={(tex) => editor.current?.insertMath(tex)} onTable={() => setTableOpen(true)} onClose={togglePalette} />
+          )}
           {openFile?.kind === 'text' ? (
             fileSession ? (
               <CodeEditor
@@ -1740,6 +1845,9 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
                 }}
                 onCompile={() => void compile()}
                 onPictures={canEdit ? (list, pos) => void insertPictures(list, pos) : undefined}
+                events={editorEvents}
+                refs={() => otherRefs.current}
+                dark={theme === 'dark'}
               />
             ) : (
               <p className="empty">{t('collab.connecting')}</p>

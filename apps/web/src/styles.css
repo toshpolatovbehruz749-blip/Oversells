@@ -3359,3 +3359,363 @@ a.user-email:hover {
   .ai-teacher-label { display: none; }
   .ai-teacher-button { padding: 6px; }
 }
+/* On a phone the editor has a bar of pane buttons at the bottom: stay above it. */
+@media (max-width: 760px) {
+  .editor-page .ai-teacher { bottom: calc(68px + env(safe-area-inset-bottom)); }
+}
+
+/* --- outline (Mundarija) under the file tree ---------------------------------------- */
+
+.tree-scroll {
+  flex: 1 1 auto;
+  min-height: 80px;
+}
+
+.outline-panel {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.outline-panel.open {
+  flex: 0 1 45%;
+}
+.outline-head {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  width: 100%;
+  justify-content: flex-start;
+  padding: 7px 10px;
+  font-family: Georgia, 'Noto Serif', serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--heading, #17392f);
+}
+.outline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 6px;
+  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.outline-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 3px 8px;
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.outline-item:hover {
+  background: var(--hover, #eef4f1);
+}
+.outline-item.level-0,
+.outline-item.level-1 {
+  font-weight: 600;
+}
+.outline-item.level-3,
+.outline-item.level-4,
+.outline-item.level-5,
+.outline-item.file {
+  font-size: 12px;
+  color: var(--muted);
+}
+.outline-item.current {
+  background: var(--selected);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text);
+}
+.outline-empty {
+  margin: 0;
+  padding: 4px 12px 8px;
+  font-size: 12px;
+}
+.outline-empty.warning {
+  color: var(--warning);
+}
+.outline-stats {
+  margin: 0;
+  padding: 5px 12px 7px;
+  font-size: 12px;
+  color: var(--muted);
+  border-top: 1px dashed var(--border);
+}
+
+/* --- symbol palette -------------------------------------------------------------- */
+
+.symbol-palette {
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  padding: 4px 8px 6px;
+}
+.symbol-tabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  align-items: center;
+}
+.symbol-tabs button {
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  padding: 3px 8px;
+  color: var(--muted);
+}
+.symbol-tabs button.active {
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  border-radius: 0;
+}
+.symbol-tabs .symbol-table {
+  margin-left: auto;
+  color: var(--text);
+}
+.symbol-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 5px;
+  max-height: 92px;
+  overflow: auto;
+}
+.symbol-grid .symbol {
+  min-width: 34px;
+  height: 30px;
+  justify-content: center;
+  padding: 0 6px;
+  font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', Georgia, serif;
+  font-size: 16px;
+}
+.symbol-grid .symbol:hover {
+  background: var(--selected);
+}
+
+/* --- table wizard ----------------------------------------------------------------- */
+
+.table-dialog {
+  width: min(720px, 96vw);
+}
+.table-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 10px;
+}
+.table-options label,
+.table-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.table-options input[type='number'] {
+  width: 70px;
+}
+.table-grid {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  overflow: auto;
+  margin-bottom: 10px;
+}
+.table-grid input {
+  font-family: var(--mono);
+  font-size: 13px;
+  min-width: 0;
+}
+.table-caption input {
+  width: 100%;
+}
+.table-code {
+  margin: 10px 0 0;
+  max-height: 160px;
+  overflow: auto;
+  background: var(--code-bg, #f6f7f5);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-family: var(--mono);
+}
+
+/* --- formula preview (KaTeX) ------------------------------------------------------ */
+
+.cm-tooltip:has(> .cm-math-preview) {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 22px rgba(20, 40, 30, 0.16);
+}
+.cm-math-preview {
+  padding: 8px 14px;
+  max-width: min(640px, 80vw);
+  overflow-x: auto;
+  font-size: 17px;
+  background: #fff;
+  color: #1d2320;
+  border-radius: 10px;
+}
+.cm-math-preview .katex-display {
+  margin: 0;
+}
+
+/* --- theme toggle --------------------------------------------------------------- */
+
+.theme-toggle {
+  min-width: 34px;
+  justify-content: center;
+}
+
+/* --- dark theme ----------------------------------------------------------------- */
+
+:root[data-theme='dark'] {
+  --bg: #15191a;
+  --panel: #1d2224;
+  --border: #33393b;
+  --text: #e3e7e4;
+  --muted: #9aa5a0;
+  --accent: #4fb596;
+  --accent-dark: #7fd1b6;
+  --danger: #ff7b72;
+  --warning: #e3b341;
+  --selected: #23413a;
+  --hover: #26302e;
+  --heading: #cfe9df;
+  --accent-soft: #23413a;
+  --code-bg: #15191a;
+  color-scheme: dark;
+}
+:root[data-theme='dark'] .project-table th,
+:root[data-theme='dark'] .log-group-title,
+:root[data-theme='dark'] .file-diff-title,
+:root[data-theme='dark'] .admin-users th,
+:root[data-theme='dark'] .diff-gap,
+:root[data-theme='dark'] .template-preview,
+:root[data-theme='dark'] .role-badge,
+:root[data-theme='dark'] .comment-thread,
+:root[data-theme='dark'] .ai-teacher-example,
+:root[data-theme='dark'] .pane-fold,
+:root[data-theme='dark'] .editor-page .toolbar-buttons button {
+  background: var(--panel);
+  color: var(--text);
+}
+:root[data-theme='dark'] .tree-row:hover,
+:root[data-theme='dark'] .icon-button:hover,
+:root[data-theme='dark'] .editor-page .toolbar-buttons button:hover:not(:disabled) {
+  background: var(--hover);
+}
+:root[data-theme='dark'] .editor-page .tree-row.selected,
+:root[data-theme='dark'] .tools-toggle.active,
+:root[data-theme='dark'] .role-admin,
+:root[data-theme='dark'] .project-meta .chip {
+  background: var(--selected);
+  color: var(--text);
+}
+:root[data-theme='dark'] .projects-page .topbar,
+:root[data-theme='dark'] .editor-page .editor-topbar,
+:root[data-theme='dark'] .projects-search,
+:root[data-theme='dark'] .projects-page .new-project button:not(.primary),
+:root[data-theme='dark'] .project-card,
+:root[data-theme='dark'] .projects-page .empty,
+:root[data-theme='dark'] .editor-page .editor-topbar select,
+:root[data-theme='dark'] .editor-page .pdf-toolbar,
+:root[data-theme='dark'] .editor-page .log-panel {
+  background: var(--panel);
+  border-color: var(--border);
+  color: var(--text);
+}
+:root[data-theme='dark'] .editor-page .pane-title,
+:root[data-theme='dark'] .editor-page .file-tree-toolbar,
+:root[data-theme='dark'] .editor-page .side-tabs,
+:root[data-theme='dark'] .editor-page .log-status {
+  background: linear-gradient(180deg, #232a2c, #1d2224);
+}
+:root[data-theme='dark'] .editor-page .file-tree,
+:root[data-theme='dark'] .editor-page .editor-pane,
+:root[data-theme='dark'] .editor-page .output-pane {
+  border-color: var(--border);
+  box-shadow: none;
+}
+:root[data-theme='dark'] .output-pane,
+:root[data-theme='dark'] .editor-page .output-pane {
+  background: #111415;
+}
+:root[data-theme='dark'] .projects-hero h1,
+:root[data-theme='dark'] .project-card .project-link,
+:root[data-theme='dark'] .projects-page .shared-projects h2,
+:root[data-theme='dark'] .editor-page .project-name,
+:root[data-theme='dark'] .editor-page .file-tree-toolbar .tree-root,
+:root[data-theme='dark'] .editor-page .editor-pane > .pane-title > span:first-child,
+:root[data-theme='dark'] .ai-teacher-hello p {
+  color: var(--heading);
+}
+:root[data-theme='dark'] .editor-page .code-editor .cm-gutters {
+  background: #1d2224;
+  border-right-color: var(--border);
+  color: #6f7b76;
+}
+:root[data-theme='dark'] .editor-page .code-editor .cm-activeLine {
+  background: rgba(79, 181, 150, 0.07);
+}
+:root[data-theme='dark'] .editor-page .code-editor .cm-activeLineGutter {
+  background: rgba(79, 181, 150, 0.14);
+}
+:root[data-theme='dark'] .diff-add {
+  background: #1f3a2b;
+}
+:root[data-theme='dark'] .diff-del {
+  background: #45221f;
+}
+:root[data-theme='dark'] .chapter-bar {
+  background: #1f3530;
+  border-bottom-color: #2f5248;
+}
+:root[data-theme='dark'] .glyph-banner,
+:root[data-theme='dark'] .snippet-hint,
+:root[data-theme='dark'] .role-editor,
+:root[data-theme='dark'] .read-only-badge {
+  background: #3a2f16;
+  color: #f0d9a8;
+  border-color: #5e4a1f;
+}
+:root[data-theme='dark'] .ai-teacher-list {
+  background: #181c1e;
+}
+:root[data-theme='dark'] .admin-users tr.blocked td,
+:root[data-theme='dark'] .blocked-badge {
+  background: #3d2220;
+}
+:root[data-theme='dark'] .fix-example del {
+  background: #45221f;
+  color: #ff9d95;
+}
+:root[data-theme='dark'] .fix-example ins {
+  background: #1f3a2b;
+  color: #8fe0c2;
+}
+:root[data-theme='dark'] .editor-page .editor-topbar button:not(.primary),
+:root[data-theme='dark'] .editor-page .editor-topbar .button:not(.primary),
+:root[data-theme='dark'] .editor-page .project-name,
+:root[data-theme='dark'] .editor-page .pane-title button:not(.active),
+:root[data-theme='dark'] .pane-tools button.small:not(.active),
+:root[data-theme='dark'] .projects-page .topbar button:not(.primary),
+:root[data-theme='dark'] .pd-pdf-style,
+:root[data-theme='dark'] .design-preview {
+  background: #262d2f;
+  color: var(--text);
+  border-color: var(--border);
+}
+:root[data-theme='dark'] button.small.active {
+  background: var(--selected);
+  border-color: var(--accent);
+}

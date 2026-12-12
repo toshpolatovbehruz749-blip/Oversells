@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import './i18n';
 import './styles.css';
+import { applyTheme } from './theme';
 import { DialogProvider } from './components/Dialog';
 import { ToastProvider } from './components/Toast';
 import { ProjectListPage } from './pages/ProjectListPage';
@@ -18,6 +19,8 @@ const SharedProjectPage = lazy(() =>
 
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+
+applyTheme();
 
 const loading = <div className="page loading" />;
 

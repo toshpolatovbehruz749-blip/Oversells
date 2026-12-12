@@ -111,6 +111,19 @@ and `pgfplots`.
   the browser.
 - Code editor (CodeMirror 6) with LaTeX highlighting, command completion,
   search, per-file undo history and **auto-save**.
+- **Mundarija** (outline) under the file tree: the open file's parts, chapters
+  and sections and the files it pulls in with `\input`; a click jumps there (or
+  opens the file), the section the cursor is in is marked. Under it, the file's
+  word and formula count.
+- **Formula preview**: with the cursor in a formula (or the mouse over one) its
+  finished look is drawn above it (KaTeX, loaded the first time), with
+  textbook functions (`\tg`, `\ctg`, …) and the file's own simple
+  `\newcommand`s.
+- **Σ Belgilar** (symbol palette) and **▦ Jadval** (table / matrix wizard); see
+  below. `\ref{` / `\eqref{` offer the project's `\label`s and `\cite{` the keys
+  of its `.bib` files.
+- **🌙 / ☀** next to the account name: dark or light colours, kept in the browser
+  (the PDF stays on white paper).
 - **Compile** button (or `Ctrl/Cmd+Enter`): the PDF appears next to the
   editor; pdfLaTeX, XeLaTeX or LuaLaTeX per project.
 - **Auto** (next to Compile, on by default): the PDF updates by itself a
@@ -395,6 +408,19 @@ dashed and filled lines. **Insert** puts the TikZ code at the cursor (and
 `% oversells-drawing:` comment: with the cursor inside the picture, **Chizish**
 opens it again for editing. Graphs are split where the function is not
 defined or jumps (1/x, tan x), so there are no false vertical lines.
+
+### Symbols and tables
+
+**Σ Belgilar** opens a bar over the code with symbol groups (basic, relations,
+Greek letters, sets, arrows, geometry, calculus). A click puts the LaTeX at the
+cursor; in text it opens `$…$` around it, and pieces with a place to type
+(√, fraction, sum, integral…) leave the cursor there (Tab goes to the next
+place). Selected text goes into the first place: select `x+1`, click √.
+
+**▦ Jadval** builds a table (lines on all cells, only around the header, or
+none; alignment; optional caption), a matrix with ( ), [ ] or | | brackets, or
+a system of equations: choose the size, fill the cells, see the code, put it in.
+An empty matrix cell becomes its name (`a_{12}`).
 
 ### Backups
 

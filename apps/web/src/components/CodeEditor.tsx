@@ -1,6 +1,6 @@
 import { isPicture } from '../images/prepare';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -28,6 +28,7 @@ import {
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import {
   autocompletion,
+  snippet,
   closeBrackets,
   closeBracketsKeymap,
   completionKeymap,
@@ -38,7 +39,11 @@ import type { FileSession } from '../collab/session';
 import type { SpellLanguage } from '@oversells/shared';
 import type { SpellClient } from '../spell/client';
 import { spellcheck, type SpellMenuRequest } from '../spell/extension';
-import { latexCompletions } from '../editor/latex-completions';
+import { inMath, latexCompletions } from '../editor/latex-completions';
+import { mathPreview } from '../editor/math-preview';
+import { referenceCompletions, type ProjectRefs } from '../editor/references';
+import type { EditorEvents } from '../editor/events';
+import { oneDark } from '@codemirror/theme-one-dark';
 
 export interface CodeEditorHandle {
   /** Moves the cursor to the given 1-based line and focuses the editor. */
@@ -57,6 +62,11 @@ export interface CodeEditorHandle {
   applyEdits(edits: { from: number; to: number; insert: string }[], expected: string): boolean;
   /** The whole document text. */
   text(): string;
+  /**
+   * Puts in a formula piece (snippet syntax: #{} is a place to type, Tab goes to the next);
+   * opens $…$ around it when the cursor is in text, or \[…\] for a multi-line piece.
+   */
+  insertMath(template: string): void;
 }
 
 /** A comment range to highlight. */
@@ -79,7 +89,16 @@ interface Props {
   onCompile(): void;
   /** Pictures dropped or pasted into the text, with the position they go to. */
   onPictures?(files: File[], pos: number): void;
+  /** Tells side panels (outline, word count) about changes and the cursor line. */
+  events?: EditorEvents;
+  /** \label names and .bib keys of the project's other files, for \ref{ and \cite{. */
+  refs?(): ProjectRefs;
+  /** Dark colours for the code. */
+  dark?: boolean;
 }
+
+const NO_REFS: ProjectRefs = { labels: [], citations: [] };
+const themeSlot = new Compartment();
 
 const setComments = StateEffect.define<CommentRange[]>();
 
@@ -110,7 +129,7 @@ const commentField = StateField.define<DecorationSet>({
 
 function extensions(
   props: Props,
-  handlers: { current: Pick<Props, 'onCompile' | 'onCommentClick' | 'spell' | 'onPictures' | 'readOnly'> },
+  handlers: { current: Pick<Props, 'onCompile' | 'onCommentClick' | 'spell' | 'onPictures' | 'readOnly' | 'events' | 'refs'> },
 ): Extension[] {
   const { session, readOnly = false } = props;
   return [
@@ -126,7 +145,13 @@ function extensions(
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
     bracketMatching(),
     closeBrackets(),
-    autocompletion({ override: [latexCompletions], icons: false, maxRenderedOptions: 60 }),
+    autocompletion({
+      override: [referenceCompletions(() => handlers.current.refs?.() ?? NO_REFS), latexCompletions],
+      icons: false,
+      maxRenderedOptions: 60,
+    }),
+    mathPreview(),
+    themeSlot.of(props.dark ? oneDark : []),
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),
@@ -134,6 +159,9 @@ function extensions(
     StreamLanguage.define(stex),
     EditorView.lineWrapping,
     commentField,
+    EditorView.updateListener.of((u) => {
+      if (u.docChanged || u.selectionSet) emit(u.view, handlers.current.events, u.docChanged);
+    }),
     ...(props.spell ? [spellcheck(props.spell.client, props.spell.language, (r) => handlers.current.spell?.onMenu(r))] : []),
     // Shared editing: Y.Text <-> editor, remote cursors with names, Yjs undo.
     yCollab(session.text, session.provider.awareness, { undoManager: session.undoManager }),
@@ -174,6 +202,14 @@ function extensions(
   ];
 }
 
+let version = 0;
+function emit(view: EditorView, events: EditorEvents | undefined, changed: boolean) {
+  if (!events) return;
+  if (changed) version++;
+  const state = view.state;
+  events.emit({ text: () => state.doc.toString(), line: state.doc.lineAt(state.selection.main.head).number, version });
+}
+
 /**
  * CodeMirror 6 editor with LaTeX highlighting bound to a shared Y.Text
  * (y-codemirror.next): edits from other people appear live with their
@@ -191,6 +227,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
       state: EditorState.create({ doc: props.session.text.toString(), extensions: extensions(props, handlers) }),
     });
     view.current = v;
+    version++;
+    emit(v, handlers.current.events, true);
     v.focus();
     return () => {
       v.destroy();
@@ -203,6 +241,10 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
   useEffect(() => {
     view.current?.dispatch({ effects: setComments.of(props.comments) });
   }, [props.comments]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: themeSlot.reconfigure(props.dark ? oneDark : []) });
+  }, [props.dark]);
 
   useImperativeHandle(ref, () => ({
     gotoLine(line: number) {
@@ -245,6 +287,18 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     },
     text() {
       return view.current?.state.doc.toString() ?? '';
+    },
+    insertMath(template: string) {
+      const v = view.current;
+      if (!v) return;
+      const { from, to } = v.state.selection.main;
+      let t = template;
+      if (!inMath(v.state.doc.toString(), from)) t = template.includes('\n') ? `\\[\n${template}\n\\]` : `$${template}$`;
+      // A selection becomes the first place to type: select "x+1", click √ -> \sqrt{x+1}.
+      const selected = v.state.sliceDoc(from, to);
+      if (selected && /#\{[^}]*\}/.test(t)) t = t.replace(/#\{[^}]*\}/, `#{${selected.replace(/[{}]/g, (b) => `\\${b}`)}}`);
+      snippet(t)(v, { label: '' }, from, to);
+      v.focus();
     },
     cursorLine() {
       const v = view.current;

@@ -61,6 +61,8 @@ interface Props {
   onSetMain(file: FileDTO): void;
   onRenameFolder(path: string): void;
   onDeleteFolder(path: string): void;
+  /** Shown under the tree (the outline of the open file). */
+  footer?: React.ReactNode;
   /** Other people with a file open: fileId -> their names and colours. */
   presence?: Map<string, Array<{ name: string; color: string }>>;
 }
@@ -193,6 +195,7 @@ export function FileTree(props: Props) {
         />
       </div>
       <div className="tree-scroll">{renderFolder(tree, 0)}</div>
+      {props.footer}
     </nav>
   );
 }
