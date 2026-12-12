@@ -162,6 +162,70 @@ describe('IDML export', () => {
   });
 });
 
+describe('typography and ornaments in InDesign', () => {
+  const styled = () => {
+    const d = design();
+    d.microtype = true;
+    d.widowControl = true;
+    d.chapterHeadOrnament = 'fleuron';
+    d.chapterEndOrnament = 'stars';
+    return d;
+  };
+  const r = projectToIdml({ title: 'Ona yurt', mainTex: MAIN, readFile: read, design: styled(), pages: 12 });
+  const mainStory = () => Object.entries(r.parts).filter(([p]) => p.startsWith('Stories/')).map(([, x]) => x).find((x) => x.includes('Qishloq tongi'))!;
+
+  it('sets the text as a book designer would', () => {
+    const styles = r.parts['Resources/Styles.xml']!;
+    const normal = /<ParagraphStyle Self="ParagraphStyle\/\$ID\/NormalParagraphStyle"[^>]*>/.exec(styles)![0];
+    expect(normal).toContain('Composer="HL Composer"');
+    expect(normal).toContain('MinimumWordSpacing="80"');
+    expect(normal).toContain('MaximumWordSpacing="133"');
+    expect(normal).toContain('HyphenateLadderLimit="2"');
+    expect(normal).toContain('KeepFirstLines="2"');
+    expect(normal).toContain('MaximumGlyphScaling="102"');
+    expect(styles).toMatch(/Name="Sarlavha 1"[^>]*KerningMethod="\$ID\/Optical"/);
+    expect(mainStory()).toContain('OpticalMarginAlignment="true"');
+    // Without microtype: no optical margins, no glyph scaling.
+    const plain = projectToIdml({ title: 'Ona yurt', mainTex: MAIN, readFile: read, design: design(), pages: 12 });
+    expect(Object.values(plain.parts).join('')).toContain('OpticalMarginAlignment="false"');
+    expect(plain.parts['Resources/Styles.xml']).not.toContain('MaximumGlyphScaling');
+  });
+
+  it('puts the chapter ornaments where sahifa.sty puts them', () => {
+    const story = mainStory();
+    const order = [...story.matchAll(/AppliedParagraphStyle="ParagraphStyle\/(Sarlavha 1|Bob bezagi [^"]+)"/g)].map((m) => m[1]);
+    expect(order).toEqual([
+      'Sarlavha 1',
+      'Bob bezagi (sarlavha ostida)',
+      'Bob bezagi (bob oxirida)',
+      'Sarlavha 1',
+      'Bob bezagi (sarlavha ostida)',
+      'Bob bezagi (bob oxirida)',
+    ]);
+    expect(story).toContain('❧');
+    expect(story).toContain('* * *');
+    // The book ends with the ornament, with no empty paragraph after it.
+    expect(story.trimEnd()).toMatch(/\*<\/Content><\/CharacterStyleRange><\/ParagraphStyleRange>\n<\/Story>/);
+  });
+
+  it('comes back from InDesign as settings, not text', () => {
+    const back = idmlToLatex(r.parts, 'Ona yurt');
+    expect(back.design).toMatchObject({ chapterHeadOrnament: 'fleuron', chapterEndOrnament: 'stars', microtype: true });
+    expect(back.mainTex).not.toContain('❧');
+    expect(back.design.paragraphStyles.map((s) => s.name).join()).not.toContain('bezagi');
+  });
+
+  it('draws the rule ornament as a 30 mm paragraph rule', () => {
+    const d = design();
+    d.chapterHeadOrnament = 'rule';
+    const styles = projectToIdml({ title: 'Ona yurt', mainTex: MAIN, readFile: read, design: d, pages: 12 }).parts['Resources/Styles.xml']!;
+    const rule = /<ParagraphStyle [^>]*Name="Bob bezagi \(sarlavha ostida\)"[^>]*>/.exec(styles)![0];
+    expect(rule).toContain('RuleAbove="true"');
+    // Column 145 − 18 − 14 = 113 mm; (113 − 30) / 2 = 41.5 mm = 117.64 pt each side.
+    expect(rule).toMatch(/RuleAboveLeftIndent="117\.6\d*"/);
+  });
+});
+
 describe('formulas as text', () => {
   it('turns what has a plain form into characters and keeps the rest', () => {
     expect(formulaText('\\label{eq:a} x_{1,2} = \\frac{-b \\pm \\sqrt{D}}{2a}')).toBe('x_{1,2} = (-b ± √D)/2a');

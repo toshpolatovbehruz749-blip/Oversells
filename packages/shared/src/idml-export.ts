@@ -1,5 +1,5 @@
 import { latexToBlocks, type Block, type Run, type TableRun, type TextRun } from './latex-blocks.js';
-import type { Align, CharacterStyle, HeaderLine, MasterPage, PageDesignSpec, ParagraphStyle, Slot } from './page-design.js';
+import type { Align, CharacterStyle, HeaderLine, MasterPage, Ornament, PageDesignSpec, ParagraphStyle, Slot } from './page-design.js';
 
 /**
  * InDesign IDML export of an Oversells project: main.tex (with its \input files) and the
@@ -255,6 +255,9 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     const { attrs, props } = paragraphAttrs({ ...headingDefaults[level - 1], ...own, indent: own?.indent ?? 0 });
     props.unshift(`<BasedOn type="object">${NORMAL}</BasedOn>`);
     if (level === 1 && parsed.chapters) attrs.StartParagraph = design?.chapterOpensRight !== false && pg.facing ? 'NextOddPage' : 'NextPage';
+    // Titles: kerning from the glyph shapes (big sizes show uneven pairs), lines of even length.
+    attrs.KerningMethod = '$ID/Optical';
+    attrs.BalanceRaggedLines = 'FullyBalanced';
     const self = `ParagraphStyle/${refName(headingNames[level - 1]!)}`;
     headingRefs.push(self);
     if (own) byId.set(own.id, self);
@@ -273,6 +276,26 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     `<TabList type="list"><ListItem type="record"><Alignment type="enumeration">LeftAlign</Alignment><AlignmentCharacter type="string">.</AlignmentCharacter><Leader type="string"></Leader><Position type="unit">${num(tab)}</Position></ListItem></TabList>`,
   ]);
   const QUOTE = extra('Iqtibos (quote)', { leftIndent: 10, italic: true }, { RightIndent: num(10 * MM) });
+  // Chapter ornaments («Bezak»), as sahifa.sty draws them: stars or a fleuron as centred text, the
+  // rule as a 30 mm paragraph rule (indents leave it that wide in the middle of the column).
+  const ornamentStyle = (o: Ornament, head: boolean) => {
+    const column = W - (pg.inner + pg.outer) * MM;
+    const side = Math.max(0, (column - 30 * MM) / 2);
+    const rule: StyleOut['attrs'] =
+      o === 'rule'
+        ? { RuleAbove: true, RuleAboveLineWeight: 0.4, RuleAboveWidth: 'ColumnWidth', RuleAboveOffset: num(-base * 0.35), RuleAboveLeftIndent: num(side), RuleAboveRightIndent: num(side), RuleAboveColor: 'Color/Black' }
+        : {};
+    return extra(
+      head ? 'Bob bezagi (sarlavha ostida)' : 'Bob bezagi (bob oxirida)',
+      { align: 'center', indent: 0, hyphenate: false, spaceBefore: head ? 4 : base, spaceAfter: head ? base : base },
+      { ...rule, ...(head ? { KeepWithPrevious: true } : {}) },
+    );
+  };
+  const ORNAMENT_TEXT: Record<Ornament, string> = { stars: '*\u2003*\u2003*', rule: '', fleuron: '\u2767' };
+  const headOrnament = design?.chapterHeadOrnament;
+  const endOrnament = design?.chapterEndOrnament;
+  const HEAD_ORN = headOrnament ? ornamentStyle(headOrnament, true) : null;
+  const END_ORN = endOrnament ? ornamentStyle(endOrnament, false) : null;
   const CAPTION = extra('Rasm osti yozuvi', { size: base * 0.9, italic: true, align: 'center', indent: 0, spaceAfter: base * 0.8 });
   const TITLE = extra('Kitob nomi', { size: base * 2.2, bold: true, align: 'center', indent: 0, spaceAfter: base });
   const FOOTNOTE = extra('Izoh', { size: base * 0.8, leading: base * 0.95, indent: 0 });
@@ -494,8 +517,24 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     return `<ParagraphStyleRange ${attrs.join(' ')}>${props}${runs}${last ? '' : `<CharacterStyleRange AppliedCharacterStyle="${NO_CHAR}"><Br/></CharacterStyleRange>`}</ParagraphStyleRange>`;
   };
   const blocks = parsed.blocks.length ? parsed.blocks : [{ kind: 'body' as const, runs: [] }];
+  // The ornaments: under every top-level title, and before every top-level title after the first
+  // one and at the end of the book (as sahifa.sty's \bobbezagi).
+  const ornament = (style: string, o: Ornament, br: boolean) =>
+    `<ParagraphStyleRange AppliedParagraphStyle="${style}"><CharacterStyleRange AppliedCharacterStyle="${NO_CHAR}">${ORNAMENT_TEXT[o] ? `<Content>${ORNAMENT_TEXT[o]}</Content>` : ''}${br ? '<Br/>' : ''}</CharacterStyleRange></ParagraphStyleRange>`;
+  const flow: string[] = [];
+  let titles = 0;
+  blocks.forEach((b, i) => {
+    const top = b.kind === 'heading' && (b.level ?? 1) === 1;
+    if (top && titles++ > 0 && END_ORN && endOrnament) flow.push(ornament(END_ORN, endOrnament, true));
+    const lastBlock = i === blocks.length - 1;
+    const tail = (top && HEAD_ORN) || (lastBlock && titles && END_ORN);
+    flow.push(paragraphXml(b, lastBlock && !tail));
+    if (top && HEAD_ORN && headOrnament) flow.push(ornament(HEAD_ORN, headOrnament, !(lastBlock && !(titles && END_ORN))));
+    if (lastBlock && titles && END_ORN && endOrnament) flow.push(ornament(END_ORN, endOrnament, false));
+  });
   const mainStory = uid();
-  stories.push({ self: mainStory, xml: storyXml(mainStory, blocks.map((b, i) => paragraphXml(b, i === blocks.length - 1)).join('\n')) });
+  const optical = design?.microtype ? base : null;
+  stories.push({ self: mainStory, xml: storyXml(mainStory, flow.join('\n'), optical) });
   for (const m of missing) warnings.push({ kind: 'missingPicture', name: m });
   if (textGraphics.formula) warnings.push({ kind: 'formulas', count: textGraphics.formula });
   if (textGraphics.drawing) warnings.push({ kind: 'drawings', count: textGraphics.drawing });
@@ -654,6 +693,24 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
   const normalAttrs = paragraphAttrs({ size: base, leading: base * 1.2, align: 'justify', indent: (base * 1.5) / MM, hyphenate: true });
   // «Tayanch toʻriga yopishtirish»: InDesign's own baseline grid, every style aligned to it.
   if (design?.baselineSnap) normalAttrs.attrs.AlignToBaseline = true;
+  // Typesetting as a book designer sets it: the paragraph composer, word spacing 80–100–133 %,
+  // at most two hyphens in a row, no hyphen in a capitalised word or a word under 6 letters, and
+  // (when the design keeps them out) no single line left at the top or bottom of a page.
+  Object.assign(normalAttrs.attrs, {
+    Composer: 'HL Composer',
+    MinimumWordSpacing: 80,
+    DesiredWordSpacing: 100,
+    MaximumWordSpacing: 133,
+    HyphenateWordsLongerThan: 5,
+    HyphenateAfterFirst: 2,
+    HyphenateBeforeLast: 3,
+    HyphenateLadderLimit: 2,
+    HyphenateCapitalizedWords: false,
+    HyphenationZone: num(10 * MM),
+    Ligatures: true,
+    ...(design?.microtype ? { MinimumGlyphScaling: 98, DesiredGlyphScaling: 100, MaximumGlyphScaling: 102 } : {}),
+    ...(design?.widowControl !== false ? { KeepLinesTogether: true, KeepAllLinesTogether: false, KeepFirstLines: 2, KeepLastLines: 2 } : {}),
+  });
   const styles =
     `${HEAD}\n<idPkg:Styles ${PKG} DOMVersion="${DOM}">\n` +
     `<RootCharacterStyleGroup Self="ucstyles">\n<CharacterStyle Self="${NO_CHAR}" Name="$ID/[No character style]" />\n` +
@@ -764,11 +821,12 @@ function footOnly(): MasterPage['odd'] {
   return { head: { left: empty, center: empty, right: empty }, foot: { left: empty, center: { kind: 'page' }, right: empty } };
 }
 
-function storyXml(self: string, body: string): string {
+/** A story; `optical` (points, the body size) hangs punctuation and letters at the margins (microtype). */
+function storyXml(self: string, body: string, optical: number | null = null): string {
   return (
     `${HEAD}\n<idPkg:Story ${PKG} DOMVersion="${DOM}">\n` +
     `<Story Self="${self}" UserText="true" IsEndnoteStory="false" AppliedTOCStyle="n" TrackChanges="false" StoryTitle="$ID/" AppliedNamedGrid="n">\n` +
-    `<StoryPreference OpticalMarginAlignment="false" OpticalMarginSize="12" FrameType="TextFrameType" StoryOrientation="Horizontal" StoryDirection="LeftToRightDirection" />\n` +
+    `<StoryPreference OpticalMarginAlignment="${optical !== null}" OpticalMarginSize="${num(optical ?? 12)}" FrameType="TextFrameType" StoryOrientation="Horizontal" StoryDirection="LeftToRightDirection" />\n` +
     `${body}\n</Story>\n</idPkg:Story>\n`
   );
 }

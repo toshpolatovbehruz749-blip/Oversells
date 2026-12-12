@@ -5,6 +5,7 @@ import {
   normalizePageDesign,
   type Align,
   type CharacterStyle,
+  type Ornament,
   type PageDesignSpec,
   type ParagraphStyle,
 } from './page-design.js';
@@ -334,10 +335,16 @@ export function idmlToLatex(parts: Record<string, string>, title: string, opts: 
   const pStyles = styles ? findAll(styles, 'ParagraphStyle') : [];
   const cStyles = styles ? findAll(styles, 'CharacterStyle') : [];
   const fontStyle = (n: XmlNode) => (n.attrs.FontStyle ?? prop(n, 'FontStyle') ?? '').toLowerCase();
+  // Oversells' own chapter ornaments («Bob bezagi (…)» styles): settings of the design, not text.
+  const ornamentRefs = new Map<string, 'head' | 'end'>();
   for (const s of pStyles) {
     const ref = s.attrs.Self;
     if (!ref || isNone(ref)) continue;
     const name = s.attrs.Name ? styleName(s.attrs.Name) : styleName(ref);
+    if (/^Bob bezagi \((sarlavha ostida|bob oxirida)\)$/.test(name.trim())) {
+      ornamentRefs.set(ref, name.includes('oxirida') ? 'end' : 'head');
+      continue;
+    }
     const font = prop(s, 'AppliedFont');
     if (font) fonts.add(font);
     const fs = fontStyle(s);
@@ -522,12 +529,21 @@ export function idmlToLatex(parts: Record<string, string>, title: string, opts: 
   // A forced line break (U+2028) at the start or end of a paragraph would be «There's no line here to end».
   const trimBreaks = (t: string) => t.replace(/^(\s*\\\\\s*)+/, '').replace(/(\s*\\\\\s*)+$/, '').trim();
   const commands = ['section', 'subsection', 'subsubsection'];
+  const ornaments: { head?: Ornament; end?: Ornament } = {};
+  let optical = false;
   for (const self of order) {
     const src = storyFiles.get(self);
     const story = src ? xml(src) : null;
     if (!story) continue;
+    if (findAll(story, 'StoryPreference').some((p) => p.attrs.OpticalMarginAlignment === 'true')) optical = true;
     for (const psr of topRanges(story)) {
       const ref = psr.attrs.AppliedParagraphStyle;
+      const orn = ref ? ornamentRefs.get(ref) : undefined;
+      if (orn) {
+        const t = findAll(psr, 'Content').map((c) => c.children.filter((x): x is string => typeof x === 'string').join('')).join('');
+        ornaments[orn] = t.includes('*') ? 'stars' : t.trim() ? 'fleuron' : 'rule';
+        continue;
+      }
       const style = ref && !isNone(ref) ? paragraphById.get(ref) : undefined;
       for (const para of inline(psr).split(/\n\n+/)) {
         const text = trimBreaks(para);
@@ -552,6 +568,9 @@ export function idmlToLatex(parts: Record<string, string>, title: string, opts: 
   design.paragraphStyles = [...paragraphById.values()].slice(0, 60);
   design.characterStyles = [...characterById.values()].slice(0, 60);
   design.chapterOpensRight = false;
+  if (ornaments.head) design.chapterHeadOrnament = ornaments.head;
+  if (ornaments.end) design.chapterEndOrnament = ornaments.end;
+  if (optical) design.microtype = true;
   const page = { inner: mm(margin?.attrs.Left), outer: mm(margin?.attrs.Right), top: mm(margin?.attrs.Top), bottom: mm(margin?.attrs.Bottom) };
   design.page = Object.fromEntries(Object.entries(page).filter(([, v]) => v !== undefined));
   const spec = normalizePageDesign(design);

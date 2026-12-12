@@ -669,6 +669,14 @@ panel next to the code (it stays usable) with:
   sharing the rest, others from their content), alignment, `|` and
   `\hline`/`\cline`/booktabs rules as cell strokes, `\multicolumn` and
   `\multirow` as merged cells, formulas inside cells as pictures.
+  Typesetting is set as a book designer would: the Adobe Paragraph Composer,
+  word spacing 80–100–133 %, at most two hyphens in a row, none in short or
+  capitalised words, «Keep Lines Together» 2/2 when the design keeps widows
+  out, optical kerning and balanced lines in titles; with microtype, optical
+  margin alignment and glyph scaling 98–102 %. The design's chapter
+  ornaments become paragraphs in «Bob bezagi (sarlavha ostida)» and «Bob
+  bezagi (bob oxirida)» where `sahifa.sty` puts them (the rule as a 30 mm
+  paragraph rule); the IDML import reads them back as the design's settings.
   **InDesignʼda ochish** (the desktop app on a Mac with InDesign): one click
   opens the project in InDesign. `desktop/mac/install-app.sh` also installs a
   small windowless helper, `~/Applications/Oversells Yordamchi.app`, for
