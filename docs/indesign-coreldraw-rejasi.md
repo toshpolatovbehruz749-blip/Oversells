@@ -32,7 +32,7 @@ LaTeX'ning özi ölçagan qiymatdan olinadi, şuning uçun formula satrdan sakra
 kengliklari, tekislaş, çiziqlar, `\multicolumn`. Import tomonida InDesign jadvali yana
 `tabular` bölib qaytadi.
 
-**C. Şriftlar hamma joyda (4, 5).** Kitobda işlatilgan şriftlar paketga qöşiladi: InDesign'ga
+**C. Şriftlar hamma joyda (4, 5).** ✅ *Bajarildi (2026-12-12).* Kitobda işlatilgan şriftlar paketga qöşiladi: InDesign'ga
 «Document fonts», CorelDRAW'ga «Shriftlar». Yordamçi dastur ularni sizning şriftlar papkangizga
 örnatadi. CorelDRAW uçun matni egri çiziqqa aylantirilgan PDF ham beriladi.
 
@@ -66,4 +66,16 @@ uçun oxirgi körinişni dasturning özida siz tekşirasiz yoki ular örnatilgan
   Oversells'dan çiqqan jadval aynan öşa LaTeX kodi bölib qaytadi.
 - InDesign'ning özida oçib körilmagan: tuzilma, qayta import va kompilyatsiya tekşirildi.
 
-Keyingi: **C bosqiç** (şriftlar hamma joyda).
+## C bosqiç natijasi
+
+- Kitob qaysi şriftlarda terilgan bölsa (masalan Noto Serif'ning oddiy, qalin, kursiv
+  fayllari), şular InDesign paketiga («Document fonts») va CorelDRAW paketiga («Shriftlar»)
+  qöşiladi. Ular PDF'dan aniqlanadi, şuning uçun avval loyihani kompilyatsiya qiliş kerak.
+  Barçasi bepul litsenziyali.
+- CorelDRAW paketida yana «… - egri chiziqli.pdf» bor: matni egri çiziqqa aylantirilgan,
+  heç qanday şriftsiz kitobdagidek aniq körinadi (bosmaxona uçun qulay).
+- «CorelDRAW'da oçiş» tugmasi şriftlarni Mac'ga özi örnatadi (borini qayta yozmaydi).
+- Eski Type1 TeX şriftlari InDesign'da işlamaydi, ular haqida ogohlantiriş çiqadi.
+- InDesign va CorelDRAW'ning özida oçib körilmagan.
+
+Keyingi: **D bosqiç** (CorelDRAW sahifalari, muqova CMYK, InDesign'dan töla qaytariş).

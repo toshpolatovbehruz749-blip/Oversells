@@ -639,8 +639,14 @@ panel next to the code (it stays usable) with:
   InDesign master with its running heads and feet (page number, chapter and
   section through text variables, book title, text, head rule). Pictures are
   inline frames sized from the file (pixels and ppi) and linked to
-  `Links/<name>`: a project with pictures (or uploaded fonts, put into
-  «Document fonts») downloads as a `.zip` to unpack next to each other.
+  `Links/<name>`: a project with pictures or fonts downloads as a `.zip` to
+  unpack next to each other. «Document fonts» (InDesign activates them for
+  the document) holds the uploaded fonts and the fonts the last compiled PDF
+  uses: `pdffonts` and fontconfig in the sandbox find their OpenType/TrueType
+  files in the TeX image (all free licences: OFL, GUST, Apache), kept per
+  compile; old Type 1 TeX fonts are only warned about, and not the formulas'
+  fonts (formulas go over as pictures). Without a compiled PDF only uploaded
+  fonts go («compile first»).
   Formulas and TikZ drawings are set by LaTeX itself with the book's own
   preamble (fonts, size, macros) in the compile sandbox, all in one
   `Links/formulalar.pdf` (a page each, cut to the box by the `preview`
@@ -678,11 +684,15 @@ panel next to the code (it stays usable) with:
   /api/projects/:id/coreldraw`) has the latest PDF of the book (a compile
   still running is waited for; none yet: «compile first»), the cover compiled
   from `muqova.tex` when there is one, the original pictures in `Rasmlar/`,
-  uploaded fonts in `Shriftlar/` and `OQING.txt`, a short guide in Uzbek
-  (File → Open, «Import text as: Text», fonts to install, Save As .cdr).
+  the book's fonts in `Shriftlar/` (uploaded ones and those the PDF uses, as
+  for InDesign), `<name> - egri chiziqli.pdf` (the same PDF with its text
+  turned into curves by Ghostscript in the sandbox: exact without any font,
+  not editable as text) and `OQING.txt`, a short guide in Uzbek (File → Open,
+  «Import text as: Text», fonts, Save As .cdr).
   **CorelDRAWʼda ochish** on a Mac with CorelDRAW works like the InDesign
   one: a ticket of kind `coreldraw`, the helper puts the package into
-  `~/Documents/Oversells CorelDRAW/<project>/` and opens the book's PDF with
+  `~/Documents/Oversells CorelDRAW/<project>/`, installs the fonts of
+  `Shriftlar/` that `~/Library/Fonts` lacks, and opens the book's PDF with
   the newest `/Applications/CorelDRAW*` (the launchers write
   `desktop/state/coreldraw`).
   The pages are counted from the last PDF and the text (15 % to spare);

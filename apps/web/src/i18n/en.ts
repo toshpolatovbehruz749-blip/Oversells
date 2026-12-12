@@ -536,6 +536,8 @@ const en: Messages = {
     doneZip: 'InDesign package (.zip) downloaded: unpack it and open the .idml inside in InDesign.',
     formulas: '{{count}} formula(s) could not be set as pictures (LaTeX error) and stay text in InDesign (style «Formula (LaTeX)»). Compile the project to check.',
     drawings: '{{count}} TikZ drawing(s) could not be set as pictures (LaTeX error), marked [Chizma].',
+    fontsMissing: '{{count}} font(s) could not be packed (old Type 1 fonts: {{names}}); InDesign substitutes them.',
+    fontsNeedPdf: 'The book fonts were not packed: compile the project first (the fonts used are read from the PDF).',
     tables: '{{count}} table(s) went over as text (cells separated by tabs).',
     missingPicture: 'Picture «{{name}}» is not in the project.',
   },

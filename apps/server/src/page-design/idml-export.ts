@@ -19,6 +19,7 @@ import type { DocManager } from '../collab/doc-manager.js';
 import type { CompileService } from '../compile/compile-service.js';
 import type { Storage } from '../storage/storage.js';
 import { AppError } from '../errors.js';
+import { bookFonts } from './book-fonts.js';
 import { keys } from '../storage/storage.js';
 
 export interface IdmlExport {
@@ -35,12 +36,16 @@ export interface IdmlExport {
   warnings: IdmlExportWarning[];
 }
 
+/** TeX maths fonts (Computer Modern maths, AMS symbols, Euler, Latin Modern Math and the like). */
+const MATH_FONT = /^(CM(MI|SY|EX|BSY|MIB)\d+|MSAM\d+|MSBM\d+|EU[FRSX][A-Z]?\d+|RSFS\d+|LMMath|.*Math(-|$))/i;
+
 const PICTURE_EXT = ['', '.png', '.jpg', '.jpeg', '.pdf', '.PNG', '.JPG', '.JPEG'];
 
 /**
  * The project as InDesign IDML: main.tex with its \input files and the sahifa.sty model.
  * Pictures it uses are linked as Links/<name> next to the .idml (InDesign finds them there),
- * uploaded fonts go into «Document fonts», which InDesign activates for the document.
+ * uploaded fonts and the fonts the compiled PDF uses (their files from the TeX image) go into
+ * «Document fonts», which InDesign activates for the document.
  * Formulas and drawings are set by LaTeX with the book's preamble into Links/formulalar.pdf
  * (a page each) and placed inline; when that compile fails they stay text (warned).
  */
@@ -119,10 +124,23 @@ export async function buildIdmlExport(
   for (const f of project.files) {
     if (f.kind === 'binary' && /\.(otf|ttf)$/i.test(f.path)) extras[`Document fonts/${f.path.slice(f.path.lastIndexOf('/') + 1)}`] = new Uint8Array(await deps.storage.get(f.storageKey));
   }
+  // The fonts the book is set in, from the last compile (an uploaded one of the same name wins).
+  const warnings = [...result.warnings];
+  if (job?.status === 'success' && job.pdfKey) {
+    const fonts = await bookFonts(deps, projectId, job);
+    for (const f of fonts?.files ?? []) extras[`Document fonts/${f.name}`] ??= new Uint8Array(f.data);
+    const uploaded = new Set(project.files.filter((f) => /\.(otf|ttf)$/i.test(f.path)).map((f) => f.path.replace(/^.*\//, '').replace(/\.(otf|ttf)$/i, '').toLowerCase()));
+    // Fonts of formulas do not matter: formulas go over as pictures (and as text in the book's font when not).
+    const textFontSet = /\\setmainfont/.test(mainTex);
+    const missing = (fonts?.missing ?? []).filter(
+      (n) => !uploaded.has(n.toLowerCase()) && !MATH_FONT.test(n) && !(textFontSet && /^CM(R|BX|TI|SL|TT|SS|CSC)\d+$/i.test(n)),
+    );
+    if (missing.length) warnings.push({ kind: 'fontsMissing', count: missing.length, names: missing.join(', ') });
+  } else warnings.push({ kind: 'fontsNeedPdf' });
   const safe = project.name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim() || 'Kitob';
   const idmlName = `${safe}.idml`;
   if (!Object.keys(extras).length) {
-    return { fileName: idmlName, contentType: 'application/vnd.adobe.indesign-idml-package', data: idml, idml, extras, idmlName, pages: result.pages, warnings: result.warnings };
+    return { fileName: idmlName, contentType: 'application/vnd.adobe.indesign-idml-package', data: idml, idml, extras, idmlName, pages: result.pages, warnings };
   }
   const pkg: Zippable = { [idmlName]: [idml, { level: 0 }] };
   for (const [path, data] of Object.entries(extras)) pkg[path] = [data, { level: /\.(png|jpe?g)$/i.test(path) ? 0 : 6 }];
@@ -134,7 +152,7 @@ export async function buildIdmlExport(
     extras,
     idmlName,
     pages: result.pages,
-    warnings: result.warnings,
+    warnings,
   };
 
   function read(path: string): string | null {

@@ -52,6 +52,12 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends texlive-lang-arabic fonts-hosny-amiri \
  && rm -rf /var/lib/apt/lists/* /usr/share/doc/*
 
+# Ghostscript: the book's PDF with its text turned into curves, for CorelDRAW without the fonts
+# (desktop/update-offline.sh adds it to an installed image that lacks it).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ghostscript \
+ && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/*
+
 # Unprivileged user that runs every compile.
 RUN useradd --uid 1001 --create-home --home-dir /home/tex --shell /usr/sbin/nologin tex \
  && mkdir -p /work && chown tex:tex /work

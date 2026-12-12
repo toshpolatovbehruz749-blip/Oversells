@@ -7,6 +7,7 @@ import {
   idmlToLatex,
   latexToBlocks,
   pageSetupFromLatex,
+  parseFontList,
   parseXml,
   projectToIdml,
   snippetSizes,
@@ -323,5 +324,15 @@ a & $y^2$ \\
     expect(tex).toContain('\\begin{tabular}{p{40mm}l}\n\\toprule');
     expect(tex).toContain('\\usepackage{multirow}');
     expect(tex).toContain('\\usepackage{booktabs}');
+  });
+});
+
+describe('font list of the sandbox', () => {
+  it('reads names and files, refusing paths', () => {
+    expect(parseFontList('NotoSerif-Bold\tNotoSerif-Bold.ttf\nCMR10\t-\nEvil\t../../etc/x.ttf\n\n')).toEqual([
+      { name: 'NotoSerif-Bold', file: 'NotoSerif-Bold.ttf' },
+      { name: 'CMR10', file: null },
+      { name: 'Evil', file: null },
+    ]);
   });
 });

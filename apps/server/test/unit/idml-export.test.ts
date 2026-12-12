@@ -62,7 +62,7 @@ describe('InDesign (IDML) export', () => {
     expect(back.mainTex).toContain('Qishloq tongi');
     // The design's styles go over with their names.
     expect(back.design.paragraphStyles.length).toBeGreaterThan(3);
-    expect(JSON.parse(decodeURIComponent(res.headers['x-oversells-warnings'] as string))).toEqual([]);
+    expect(JSON.parse(decodeURIComponent(res.headers['x-oversells-warnings'] as string))).toEqual([{ kind: 'fontsNeedPdf' }]);
   });
 
   it('packs pictures into Links/ next to the .idml, sized from the file', async () => {
@@ -124,7 +124,7 @@ describe('InDesign (IDML) export', () => {
     const story = Object.values(idml).find((v) => v.includes('<PDFAttribute'))!;
     expect(story).toContain('PageNumber="1"');
     expect(story).toContain('PageNumber="2"');
-    expect(JSON.parse(decodeURIComponent(res.headers['x-oversells-warnings'] as string))).toEqual([]);
+    expect(JSON.parse(decodeURIComponent(res.headers['x-oversells-warnings'] as string))).toEqual([{ kind: 'fontsNeedPdf' }]);
     // Unchanged text: the PDF comes from the cache.
     expect((await ctx.api.inject(`/api/projects/${p.id}/idml`)).statusCode).toBe(200);
     expect(renders()).toHaveLength(1);
@@ -137,7 +137,7 @@ describe('InDesign (IDML) export', () => {
     });
     const bad = await ctx.api.inject(`/api/projects/${p.id}/idml`);
     expect(bad.headers['content-type']).toBe('application/vnd.adobe.indesign-idml-package');
-    expect(JSON.parse(decodeURIComponent(bad.headers['x-oversells-warnings'] as string))).toEqual([{ kind: 'formulas', count: 1 }]);
+    expect(JSON.parse(decodeURIComponent(bad.headers['x-oversells-warnings'] as string))).toEqual([{ kind: 'formulas', count: 1 }, { kind: 'fontsNeedPdf' }]);
   });
 
   it('takes the page size from the print settings', async () => {
@@ -203,13 +203,31 @@ describe('InDesign (IDML) export', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-disposition']).toContain('(CorelDRAW).zip');
     const pkg = unzipSync(new Uint8Array(res.rawPayload));
-    expect(Object.keys(pkg).sort()).toEqual(['.oversells', 'OQING.txt', 'Ona yurt - muqova.pdf', 'Ona yurt.pdf', 'Rasmlar/rasmlar/daryo.png']);
+    expect(Object.keys(pkg).sort()).toEqual(['.oversells', 'OQING.txt', 'Ona yurt - egri chiziqli.pdf', 'Ona yurt - muqova.pdf', 'Ona yurt.pdf', 'Rasmlar/rasmlar/daryo.png', 'Shriftlar/NotoSerif-Regular.ttf']);
+    expect(strFromU8(pkg['Ona yurt - egri chiziqli.pdf']!)).toContain('curves');
+    expect(strFromU8(pkg['OQING.txt']!)).toContain('egri chiziqli.pdf');
     expect(strFromU8(pkg['.oversells']!)).toBe('app=coreldraw\n');
     expect(strFromU8(pkg['OQING.txt']!)).toContain('Import text as: Text');
     // Through the Mac helper: a ticket of that kind gives the same package.
     const t = (await ctx.api.inject({ method: 'POST', url: `/api/projects/${p.id}/idml/ticket`, payload: { kind: 'coreldraw' } })).json();
     const viaTicket = unzipSync(new Uint8Array((await ctx.client().inject(`/api/idml-ticket/${t.ticket}`)).rawPayload));
     expect(Object.keys(viaTicket)).toContain('Ona yurt.pdf');
+  });
+
+  it('packs the fonts the compiled book uses into «Document fonts», asking the sandbox once per PDF', async () => {
+    const runner = new FakeRunner();
+    ctx = await createTestContext(runner);
+    const p = await project('blank', 'Shriftli');
+    await ctx.api.inject({ method: 'POST', url: `/api/projects/${p.id}/compile`, payload: { wait: true } });
+    const res = await ctx.api.inject(`/api/projects/${p.id}/idml`);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe('application/zip');
+    const pkg = unzipSync(new Uint8Array(res.rawPayload));
+    expect(Object.keys(pkg).sort()).toEqual(['Document fonts/NotoSerif-Regular.ttf', 'Shriftli.idml']);
+    expect(JSON.parse(decodeURIComponent(res.headers['x-oversells-warnings'] as string))).toEqual([{ kind: 'fontsMissing', count: 1, names: 'Palatino-Roman' }]);
+    // CMR10 and CMMI10 are the formulas' fonts (the book is in Noto Serif): formulas go over as pictures.
+    await ctx.api.inject(`/api/projects/${p.id}/idml`);
+    expect(runner.requests.filter((r) => r.convert === 'pdf-fonts')).toHaveLength(1);
   });
 
   it('says which CorelDRAW the desktop app found', async () => {

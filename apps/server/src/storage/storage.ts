@@ -38,4 +38,7 @@ export const keys = {
   compileCache: (projectId: string, name: string) => `projects/${projectId}/compile-cache/${name}.tar`,
   /** Formulas and drawings set for the InDesign export (one set per project). */
   idmlGraphicsDir: (projectId: string) => `projects/${projectId}/idml-graphics`,
+  /** Font files of the last compiled PDF, and that PDF with its text as curves (one each per project). */
+  bookFontsDir: (projectId: string) => `projects/${projectId}/book-fonts`,
+  outlinedPdfDir: (projectId: string) => `projects/${projectId}/book-outlined`,
 };

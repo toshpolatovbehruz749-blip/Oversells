@@ -74,7 +74,11 @@ export type IdmlExportWarning =
   | { kind: 'formulas'; count: number }
   | { kind: 'drawings'; count: number }
   | { kind: 'tables'; count: number }
-  | { kind: 'missingPicture'; name: string };
+  | { kind: 'missingPicture'; name: string }
+  /** Fonts of the book that could not be packed (old Type 1 TeX fonts): InDesign uses others. */
+  | { kind: 'fontsMissing'; count: number; names: string }
+  /** No compiled PDF to see which fonts the book uses: only uploaded fonts are packed. */
+  | { kind: 'fontsNeedPdf' };
 
 export interface IdmlExportResult {
   /** Path in the ZIP → content. */

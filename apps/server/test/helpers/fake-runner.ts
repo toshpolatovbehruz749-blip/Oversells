@@ -52,6 +52,13 @@ export class FakeRunner implements CompileRunner {
             { path: 'main.tex', data: Buffer.from('\\documentclass{article}\n\\begin{document}\nWord matni.\n\\includegraphics{media/rasm.png}\n\\end{document}\n') },
             { path: 'media/rasm.png', data: FAKE_PNG },
           ]
+        : req.convert === 'pdf-fonts'
+        ? [
+            { path: 'fonts.txt', data: Buffer.from('CMR10\t-\nCMMI10\t-\nPalatino-Roman\t-\nNotoSerif-Regular\tNotoSerif-Regular.ttf\n') },
+            { path: 'fonts/NotoSerif-Regular.ttf', data: Buffer.from('fake ttf') },
+          ]
+        : req.convert === 'pdf-outline'
+        ? [{ path: 'outlined.pdf', data: Buffer.from('%PDF-1.6\n% curves\n%%EOF\n') }]
         : req.convert === 'pdf-preflight'
           ? [
               { path: 'info.txt', data: Buffer.from('Pages:           6\n') },

@@ -5,7 +5,9 @@
 # computer (the ticket is good for one download within two minutes), puts it into
 #   ~/Documents/Oversells InDesign/<project>/    (.idml, Links/, Document fonts/)
 #   ~/Documents/Oversells CorelDRAW/<project>/   (book and cover PDF, Rasmlar/, Shriftlar/)
-# and opens it in the newest InDesign or CorelDRAW in /Applications. Files already
+# and opens it in the newest InDesign or CorelDRAW in /Applications. For CorelDRAW the
+# book's fonts (Shriftlar/) are installed into ~/Library/Fonts first (only those not there
+# yet; InDesign takes its «Document fonts» by itself). Files already
 # in that folder with other names (an .indd or .cdr you saved) are kept.
 #
 #   oversells-open.sh <link> [port]
@@ -37,12 +39,22 @@ if grep -qx 'app=coreldraw' "$tmp/x/.oversells" 2>/dev/null; then
   rm -f "$tmp/x/.oversells"
   app="${OVERSELLS_COREL_APP:-$(newest /Applications/CorelDRAW*/CorelDRAW*.app /Applications/CorelDRAW*.app)}"
   [ -n "$app" ] || { echo "CorelDRAW topilmadi (/Applications ichida)." >&2; exit 3; }
-  book="$(find "$tmp/x" -maxdepth 1 -name '*.pdf' ! -name '* - muqova.pdf' | head -n 1)"
+  book="$(find "$tmp/x" -maxdepth 1 -name '*.pdf' ! -name '* - muqova.pdf' ! -name '* - egri chiziqli.pdf' | head -n 1)"
   [ -n "$book" ] || { echo "Paketda kitob PDF yoʻq." >&2; exit 4; }
   name="$(basename "$book" .pdf)"
   dest="$HOME/Documents/Oversells CorelDRAW/$name"
   mkdir -p "$dest"
   /usr/bin/ditto "$tmp/x" "$dest"
+  # The book's fonts, so CorelDRAW shows the text in them (free licences; a font already there is kept).
+  fonts="${OVERSELLS_FONTS_DIR:-$HOME/Library/Fonts}"
+  if [ -d "$dest/Shriftlar" ]; then
+    mkdir -p "$fonts"
+    for f in "$dest/Shriftlar"/*; do
+      base="$(basename "$f")"
+      [[ "$base" =~ ^[A-Za-z0-9._\ -]+\.(otf|ttf|OTF|TTF)$ ]] || continue
+      [ -e "$fonts/$base" ] || cp "$f" "$fonts/$base"
+    done
+  fi
   open -a "$app" "$dest/$name.pdf"
   exit 0
 fi

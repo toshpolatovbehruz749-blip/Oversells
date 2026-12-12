@@ -5,6 +5,7 @@ import type { DocManager } from '../collab/doc-manager.js';
 import type { CompileService } from '../compile/compile-service.js';
 import type { Storage } from '../storage/storage.js';
 import { AppError } from '../errors.js';
+import { bookFonts, latestPdfJob, outlinedPdf } from './book-fonts.js';
 
 export interface CorelExport {
   /** `${name} (CorelDRAW).zip` */
@@ -20,7 +21,9 @@ export interface CorelExport {
  * The project for CorelDRAW. Its own .cdr format is closed (only CorelDRAW writes it), but
  * CorelDRAW opens a PDF as an editable document: text stays text (in the fonts installed on the
  * computer), pictures stay pictures. So the package is the book's latest PDF, the cover's PDF
- * when the project has one, the original pictures and uploaded fonts, and a short guide in Uzbek.
+ * when the project has one, the original pictures, the book's fonts (uploaded ones and the files
+ * of those the PDF uses, from the TeX image), the same PDF with its text as curves (exactly like
+ * the book on a computer without the fonts) and a short guide in Uzbek.
  * `.oversells` tells the Mac helper which program opens it.
  */
 export async function buildCorelExport(
@@ -30,12 +33,8 @@ export async function buildCorelExport(
   const project = await deps.prisma.project.findUnique({ where: { id: projectId }, include: { files: true } });
   if (!project) throw new AppError(404, 'not_found', 'Project not found');
   // The PDF of the latest compile; one still running is waited for.
-  let job = await deps.compile.latest(projectId);
-  const deadline = Date.now() + 5 * 60_000;
-  while (job && (job.status === 'queued' || job.status === 'running') && Date.now() < deadline) {
-    job = await deps.compile.waitForChange(projectId, job.id, job.status, 25_000);
-  }
-  if (!job?.pdfKey || job.status !== 'success') throw new AppError(422, 'no_pdf', 'Compile the project first');
+  const job = await latestPdfJob(deps.compile, projectId);
+  if (!job) throw new AppError(422, 'no_pdf', 'Compile the project first');
   const name = project.name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim() || 'Kitob';
   const pkg: Zippable = {
     '.oversells': strToU8('app=coreldraw\n'),
@@ -64,13 +63,22 @@ export async function buildCorelExport(
       pkg[`Shriftlar/${base}`] = [new Uint8Array(await deps.storage.get(f.storageKey)), { level: 6 }];
     }
   }
+  // The fonts the PDF uses, and the PDF with its text as curves.
+  const book = await bookFonts(deps, projectId, job);
+  for (const f of book?.files ?? []) {
+    if (pkg[`Shriftlar/${f.name}`]) continue;
+    fonts.push(f.name);
+    pkg[`Shriftlar/${f.name}`] = [new Uint8Array(f.data), { level: 6 }];
+  }
+  const outlined = await outlinedPdf(deps, projectId, job);
+  if (outlined) pkg[`${name} - egri chiziqli.pdf`] = [new Uint8Array(outlined), { level: 6 }];
   const main = project.files.find((f) => f.path === project.mainFile && f.kind === 'text');
   const mainFont = main ? /\\setmainfont\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/.exec(await deps.docs.getText(main.id))?.[1] : undefined;
-  pkg['OQING.txt'] = strToU8(guide(name, !!pkg[`${name} - muqova.pdf`], coverFailed, fonts, mainFont ?? null));
+  pkg['OQING.txt'] = strToU8(guide(name, !!pkg[`${name} - muqova.pdf`], coverFailed, fonts, mainFont ?? null, !!outlined));
   return { fileName: `${name} (CorelDRAW).zip`, name, data: zipSync(pkg), coverFailed };
 }
 
-function guide(name: string, cover: boolean, coverFailed: boolean, fonts: string[], mainFont: string | null): string {
+function guide(name: string, cover: boolean, coverFailed: boolean, fonts: string[], mainFont: string | null, outlined: boolean): string {
   return [
     `«${name}» — CorelDRAW uçun paket (Oversells)`,
     '',
@@ -81,10 +89,22 @@ function guide(name: string, cover: boolean, coverFailed: boolean, fonts: string
     '3. «Rasmlar» papkasida rasmlarning asl fayllari: CorelDRAW PDF\'dagi rasmni',
     '   sifatini yöqotmasdan almaştiriş kerak bölsa, şulardan foydalaning.',
     fonts.length
-      ? `4. «Shriftlar» papkasidagi şriftlarni (${fonts.join(', ')}) avval kompyuterga örnating.`
-      : '4. Loyihaga yuklangan şrift yöq.',
-    `   Kitob şrifti${mainFont ? ` (${mainFont})` : ''} kompyuterda örnatilmagan bölsa, CorelDRAW matnni boşqa`,
-    '   şrift bilan körsatadi. Noto şriftlari bepul: fonts.google.com.',
+      ? `4. Kitobning şriftlari «Shriftlar» papkasida (${fonts.join(', ')}). «CorelDRAW'da oçiş» tugmasi`
+      : '4. Paketda şrift yöq (kitob PDF\'ida qayta işlatiladigan şrift fayli topilmadi).',
+    ...(fonts.length
+      ? [
+          "   (Mac'dagi Oversells Yordamçi) ularni özi örnatadi. Qölda oçsangiz, avval ularni örnating",
+          '   (Mac: ikki marta bosib «Install», Windows: öng tugma → «Install»). Ular bepul litsenziyali.',
+        ]
+      : []),
+    `   Kitob şrifti${mainFont ? ` (${mainFont})` : ''} örnatilmagan bölsa, CorelDRAW matnni boşqa şrift bilan körsatadi.`,
+    ...(outlined
+      ? [
+          `5. «${name} - egri chiziqli.pdf»: xuddi şu kitob, lekin matni egri çiziqqa aylantirilgan.`,
+          '   Şrift kerak emas, kitobdagidek aniq körinadi; matnni tahrirlab bölmaydi. Bosmaxona yoki',
+          "   yakuniy ko'rinişni tekşiriş uçun şunisini oçing.",
+        ]
+      : []),
     '',
     'CorelDRAW\'ning öz .cdr formati yopiq, uni faqat CorelDRAW özi yozadi: tahrirdan keyin',
     'CorelDRAW\'da File → Save As bilan .cdr qilib saqlang.',

@@ -499,7 +499,7 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       const notes = warnings.map((w) =>
-        w.kind === 'missingPicture' ? t('idml.missingPicture', { name: w.name }) : t(`idml.${w.kind}`, { count: w.count }),
+        w.kind === 'missingPicture' ? t('idml.missingPicture', { name: w.name }) : t(`idml.${w.kind}`, { ...w }),
       );
       toast([t(fileName.endsWith('.zip') ? 'idml.doneZip' : 'idml.done'), ...notes].join(' '));
     } catch (err) {

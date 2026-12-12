@@ -19,6 +19,15 @@ mkdir -p "$OVERSELLS_BACKUP_DIR"
 docker image inspect oversells-app:offline-base >/dev/null 2>&1 ||
   docker tag oversells-app:latest oversells-app:offline-base
 
+# Ghostscript in the TeX image (text as curves for CorelDRAW): added on top of the installed
+# image when it is missing; needs only the Ubuntu package mirror.
+if docker image inspect oversells-texlive:latest >/dev/null 2>&1 &&
+  ! docker run --rm --network none --entrypoint sh oversells-texlive:latest -c 'command -v gs' >/dev/null 2>&1; then
+  echo "TeX obraziga Ghostscript qoʻshilmoqda..."
+  printf 'FROM oversells-texlive:latest\nUSER root\nRUN apt-get update && apt-get install -y --no-install-recommends ghostscript && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/*\nUSER tex\n' |
+    docker build -t oversells-texlive:latest - || echo "Ghostscript qoʻshilmadi (internet?): egri chiziqli PDF boʻlmaydi, qolgani ishlaydi."
+fi
+
 echo "Yangi versiya yigʻilmoqda (bir necha daqiqa)..."
 OVERSELLS_BASE_IMAGE=oversells-app:offline-base OVERSELLS_NODE_IMAGE=oversells-app:offline-base \
   docker compose -f docker-compose.desktop.yml build app

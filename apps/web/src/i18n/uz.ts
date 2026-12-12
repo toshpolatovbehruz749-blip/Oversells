@@ -537,6 +537,8 @@ const uz = {
     doneZip: 'InDesign paketi (.zip) yuklandi: ochib, ichidagi .idml ni InDesignʼda oching.',
     formulas: '{{count}} ta formula rasm boʻlolmadi (LaTeX xatosi), InDesignʼda matn boʻlib qoldi («Formula (LaTeX)» uslubi). Avval loyihani kompilyatsiya qilib tekshiring.',
     drawings: '{{count}} ta TikZ chizma rasm boʻlolmadi (LaTeX xatosi), [Chizma] deb belgilandi.',
+    fontsMissing: '{{count}} ta shrift paketga qoʻshilmadi (eski Type 1 shrift: {{names}}), InDesign boshqasini qoʻyadi.',
+    fontsNeedPdf: 'Kitob shriftlari qoʻshilmadi: avval loyihani kompilyatsiya qiling (qaysi shriftlar ishlatilgani PDFdan olinadi).',
     tables: '{{count}} ta jadval matn boʻlib oʻtdi (katakchalar tab bilan).',
     missingPicture: '«{{name}}» rasmi loyihada topilmadi.',
   },
