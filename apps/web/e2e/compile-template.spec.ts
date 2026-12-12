@@ -31,13 +31,13 @@ test('register, create from the textbook template, compile, see PDF, jump to err
   await page.locator('.tree-row', { hasText: 'kirish.tex' }).click();
   await expect(page.getByTestId('open-file-path')).toHaveText('bolimlar/kirish.tex');
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.type('\\notacommand\n');
   await expect(page.getByTestId('save-state')).toHaveText('Saqlandi');
 
   // Switch back to main.tex, compile with the keyboard shortcut.
   await page.locator('.tree-row', { hasText: 'main.tex' }).click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Xatolar bilan yakunlandi');
 
   // Clicking the error opens the file and puts the cursor on the line.

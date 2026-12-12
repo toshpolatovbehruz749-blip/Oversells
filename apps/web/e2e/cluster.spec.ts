@@ -43,9 +43,9 @@ test('two app instances: live editing through Redis', async ({ page: owner, brow
   await expect(colleague.getByTestId('presence')).toContainText('Birinchi');
 
   await owner.locator('.cm-content').click();
-  await owner.keyboard.press('Control+Home');
+  await owner.keyboard.press('ControlOrMeta+Home');
   await colleague.locator('.cm-content').click();
-  await colleague.keyboard.press('Control+End');
+  await colleague.keyboard.press('ControlOrMeta+End');
   await Promise.all([
     owner.keyboard.type('% birinchi nusxadan\n', { delay: 15 }),
     colleague.keyboard.type('\n% ikkinchi nusxadan', { delay: 15 }),

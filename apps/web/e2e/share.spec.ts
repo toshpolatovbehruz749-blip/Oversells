@@ -83,7 +83,7 @@ test('share a project: viewer link read-only, revocation, editor link needs logi
   await expect(visitor.getByRole('button', { name: 'Yangi fayl' })).toBeVisible();
   await expect(visitor.getByTestId('share-button')).toHaveCount(0); // only the owner shares
   await visitor.locator('.cm-content').click();
-  await visitor.keyboard.press('Control+Home');
+  await visitor.keyboard.press('ControlOrMeta+Home');
   await visitor.keyboard.type('% Hamkasb tahriri\n');
   await expect(visitor.getByTestId('save-state')).toHaveText('Saqlandi');
 

@@ -8,7 +8,7 @@ test('download the PDF before compiling', async ({ page }) => {
   await createFromTemplate(page, 'blank', name);
   await page.getByTestId('auto-compile').uncheck();
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('% yangi qator');
 
   const download = page.waitForEvent('download', { timeout: 120_000 });

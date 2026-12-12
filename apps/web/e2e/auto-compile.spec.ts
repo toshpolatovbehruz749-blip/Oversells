@@ -10,7 +10,7 @@ test('auto-compile after a pause in typing', async ({ page }) => {
 
   // An edit, no click: a compile runs and its PDF is shown.
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('\n% avto');
   await expect.poll(async () => (await latest())?.status, { timeout: 60_000 }).toBe('success');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
@@ -22,7 +22,7 @@ test('auto-compile after a pause in typing', async ({ page }) => {
   await page.reload();
   await expect(page.getByTestId('auto-compile')).not.toBeChecked();
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('\n% qoʻlda');
   await expect(page.getByTestId('save-state')).toHaveText('Saqlandi');
   await page.waitForTimeout(3000);

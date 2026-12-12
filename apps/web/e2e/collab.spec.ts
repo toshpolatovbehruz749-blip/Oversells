@@ -58,9 +58,9 @@ test('two people edit together, a comment survives edits, history restore', asyn
 
   // --- concurrent editing -----------------------------------------------------------
   await owner.locator('.cm-content').click();
-  await owner.keyboard.press('Control+Home');
+  await owner.keyboard.press('ControlOrMeta+Home');
   await colleague.locator('.cm-content').click();
-  await colleague.keyboard.press('Control+End');
+  await colleague.keyboard.press('ControlOrMeta+End');
   await Promise.all([
     owner.keyboard.type('% Ustozning izohi\n', { delay: 15 }),
     colleague.keyboard.type('\n% Hamkasbning qatori', { delay: 15 }),

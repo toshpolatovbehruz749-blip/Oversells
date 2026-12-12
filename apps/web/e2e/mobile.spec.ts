@@ -42,7 +42,7 @@ test('on a phone: one pane at a time, compile, read and download the PDF, small 
   await expect(page.locator('.editor-pane')).toBeVisible();
   await expect(page.getByTestId('open-file-path')).toHaveText('main.tex');
   await page.locator('.cm-content').tap();
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('\n% telefondan tuzatildi');
   await expect(page.locator('.cm-content')).toContainText('telefondan tuzatildi');
   await expect(page.getByTestId('save-state')).toHaveText('Saqlandi');

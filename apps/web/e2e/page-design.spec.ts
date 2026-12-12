@@ -64,7 +64,7 @@ test('page design: styles and master pages', async ({ page, request }) => {
 
   await dialog.getByRole('button', { name: 'Bekor qilish' }).click();
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
 });
 
@@ -76,7 +76,7 @@ test('page design: novel template and preflight', async ({ page, request }) => {
   await registerViaUi(page, uniqueEmail('preflight'));
   await createFromTemplate(page, 'roman', `Roman ${Date.now()}`);
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
 
   await page.getByTestId('page-design-button').click();
@@ -136,7 +136,7 @@ test('page design: visual mode', async ({ page, request }) => {
 
   await page.getByTestId('visual-mode-button').click();
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
   const frame = page.getByTestId('pd-frame-1');
   await expect(frame).toBeVisible();
@@ -187,7 +187,7 @@ test('page design: Arabic religious template', async ({ page, request }) => {
   await createFromTemplate(page, 'diniy', `Suralar ${Date.now()}`);
   await expect(page.locator('.cm-content')).toContainText('\\babelprovide[import, mapdigits]{arabic}');
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
   await expect(page.locator('.pdf-page-wrap[data-page="1"]')).toBeVisible();
 });
@@ -200,7 +200,7 @@ test('page design: cover', async ({ page, request }) => {
   await registerViaUi(page, uniqueEmail('muqova'));
   const projectId = await createFromTemplate(page, 'roman', `Muqova ${Date.now()}`);
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
   const pdfPages = (await (await page.request.get(`/api/projects/${projectId}/cover`)).json()).pages;
   expect(pdfPages).toBeGreaterThan(1);
@@ -240,7 +240,7 @@ test('page design: InDesign import', async ({ page, request }) => {
   await expect(page.locator('.cm-content')).toContainText('\\section{Birinchi bob}');
   await expect(page.locator('.tree-row', { hasText: 'sahifa.sty' })).toBeVisible();
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
 });
 
@@ -252,7 +252,7 @@ for (const template of ['lugat', 'oshpazlik', 'albom', 'katalog']) {
     await registerViaUi(page, uniqueEmail(template));
     await createFromTemplate(page, template, `${template} ${Date.now()}`);
     await page.locator('.cm-content').click();
-    await page.keyboard.press('Control+Enter');
+    await page.keyboard.press('ControlOrMeta+Enter');
     await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
     await expect(page.locator('.tree-row', { hasText: 'sahifa.sty' })).toBeVisible();
   });
@@ -270,7 +270,7 @@ test('page design: PDF text import', async ({ page, request }) => {
   await expect(page.locator('.cm-content')).toContainText('bir-biriga');
   await expect(page.locator('.cm-content')).not.toContainText('Ona yurt qissasi');
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
 });
 
@@ -326,7 +326,7 @@ test('page design: AI design from a description', async ({ page, request }) => {
   const saved = (await (await page.request.get(`/api/projects/${projectId}/page-design`)).json()).design;
   expect(saved).toMatchObject({ title: 'Ertaklar', chapterHeadOrnament: 'fleuron', chapterEndOrnament: 'stars' });
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
 });
 
@@ -340,7 +340,7 @@ test('page design: drop a picture on a page', async ({ page, request }) => {
   await page.getByTestId('auto-compile').uncheck();
   await page.getByTestId('visual-mode-button').click();
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
   const target = page.locator('.pdf-page-wrap[data-page="1"]');
   await expect(target.locator('canvas')).toBeVisible();
@@ -403,7 +403,7 @@ test('page design: character style applied on the PDF', async ({ page, request }
   await createFromTemplate(page, 'roman', `PDF uslub ${Date.now()}`);
   await page.getByTestId('auto-compile').uncheck();
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
   await page.getByTestId('visual-mode-button').click();
   // Two words of the foreword, selected with the mouse.
@@ -474,7 +474,7 @@ test('page design: CorelDRAW package', async ({ page, request }) => {
   await page.getByTestId('export-coreldraw').click();
   await expect(page.getByText('Avval kompilyatsiya qiling: CorelDRAW paketi')).toBeVisible();
   await page.locator('.cm-content').click();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await expect(page.getByTestId('compile-status')).toHaveText('Muvaffaqiyatli');
   const download = page.waitForEvent('download');
   await page.getByTestId('menu-coreldraw').click();
