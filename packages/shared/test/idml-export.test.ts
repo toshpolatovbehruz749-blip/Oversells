@@ -147,6 +147,15 @@ describe('IDML export', () => {
     expect(back.warnings).toContainEqual({ kind: 'picture', name: 'daryo.png' });
   });
 
+  it('puts a picture back in its place when its file came with the IDML', () => {
+    const back = idmlToLatex(r.parts, 'Ona yurt', { picture: (n) => (n === 'daryo.png' ? 'rasmlar/daryo.png' : null) });
+    // 60 mm wide frame (\\rasmramka[en=60mm]).
+    expect(back.mainTex).toContain('\\includegraphics[width=60mm]{rasmlar/daryo.png}');
+    expect(back.mainTex).toContain('\\usepackage{graphicx}');
+    expect(back.warnings.find((w) => w.kind === 'picture')).toBeUndefined();
+    expect(back.mainTex).not.toContain('% Rasm');
+  });
+
   it('notes a picture that is not in the project', () => {
     const r2 = projectToIdml({ title: 'X', mainTex: MAIN, readFile: read });
     expect(r2.warnings).toContainEqual({ kind: 'missingPicture', name: 'rasmlar/daryo.png' });
@@ -247,6 +256,8 @@ Ildizlar $x_{1,2} = \frac{-b \pm \sqrt{D}}{2a}$ va yana $x^2$, keyin $x^2$.
     expect(back.mainTex).toContain('\\begin{align*} a &= b + c \\\\ d &= e \\end{align*}');
     expect(back.mainTex).toContain('\\begin{tikzpicture} \\draw (0,0) -- (1,1); \\end{tikzpicture}');
     expect(back.warnings.find((w) => w.kind === 'picture')).toBeUndefined();
+    // Their PDF is not a picture to bring back.
+    expect(back.links).not.toContain('formulalar.pdf');
   });
 });
 

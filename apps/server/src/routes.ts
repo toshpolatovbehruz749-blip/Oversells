@@ -278,16 +278,51 @@ export async function registerRoutes(app: FastifyInstance, s: Services): Promise
     return { project: toProjectDTO(project), paragraphs: result.paragraphs, headings: result.headings };
   });
 
-  /** An InDesign document (.idml) becomes a new project: main.tex and sahifa.sty with its styles («Sahifa dizayni»). */
+  /**
+   * An InDesign document (.idml) becomes a new project: main.tex and sahifa.sty with its styles
+   * («Sahifa dizayni»). A .zip of an InDesign package (File → Package: the .idml, Links/,
+   * Document fonts/; also what «⬇ InDesign» gives) brings its pictures into rasmlar/ (placed
+   * where their inline frames were) and its fonts into fonts/.
+   */
   app.post('/api/projects/import-idml', async (req, reply) => {
     const user = requireUser(req.user);
     if (!s.pageDesign) throw new AppError(404, 'not_found', 'Not found');
     if (!req.isMultipart()) throw badRequest('invalid_request', 'Expected multipart/form-data');
     const part = await req.file();
     if (!part) throw badRequest('no_files', 'No file was uploaded');
-    const data = await part.toBuffer();
-    if (!/\.idml$/i.test(part.filename) || data.subarray(0, 2).toString('latin1') !== 'PK') {
+    let data = await part.toBuffer();
+    if (!/\.(idml|zip)$/i.test(part.filename) || data.subarray(0, 2).toString('latin1') !== 'PK') {
       throw badRequest('not_idml', 'Expected an InDesign (.idml) file');
+    }
+    // A package: the .idml nearest the top, pictures from Links/, fonts from Document fonts/.
+    const links = new Map<string, Buffer>();
+    const fonts = new Map<string, Buffer>();
+    let idmlName = part.filename;
+    if (/\.zip$/i.test(part.filename)) {
+      let found: { name: string; bytes: Uint8Array } | null = null;
+      try {
+        let total = 0;
+        const entries = unzipSync(new Uint8Array(data), {
+          filter: (f) => {
+            if (!/\.idml$/i.test(f.name) && !/(^|\/)Links\/[^/]+\.(png|jpe?g|pdf)$/i.test(f.name) && !/(^|\/)Document fonts\/[^/]+\.(otf|ttf)$/i.test(f.name)) return false;
+            total += f.originalSize;
+            if (total > 500 * 1024 * 1024) throw new Error('too large');
+            return true;
+          },
+        });
+        for (const [path, bytes] of Object.entries(entries)) {
+          const base = path.slice(path.lastIndexOf('/') + 1);
+          if (/\.idml$/i.test(path)) {
+            if (!found || path.split('/').length < found.name.split('/').length) found = { name: path, bytes };
+          } else if (/(^|\/)Links\//.test(path)) links.set(base, Buffer.from(bytes));
+          else fonts.set(base, Buffer.from(bytes));
+        }
+      } catch {
+        throw badRequest('not_idml', 'Not an InDesign package, or it is too large');
+      }
+      if (!found) throw badRequest('not_idml', 'The ZIP has no .idml file');
+      data = Buffer.from(found.bytes);
+      idmlName = found.name.slice(found.name.lastIndexOf('/') + 1);
     }
     // Only the XML parts, with a bound on what is unpacked.
     const parts: Record<string, string> = {};
@@ -305,7 +340,7 @@ export async function registerRoutes(app: FastifyInstance, s: Services): Promise
     } catch {
       throw badRequest('not_idml', 'Not an IDML file, or it is too large');
     }
-    const name = part.filename.replace(/\.idml$/i, '').trim().slice(0, 200) || 'InDesign';
+    const name = idmlName.replace(/\.idml$/i, '').trim().slice(0, 200) || 'InDesign';
     let result;
     try {
       result = idmlToLatex(parts, name);
@@ -316,6 +351,19 @@ export async function registerRoutes(app: FastifyInstance, s: Services): Promise
     await s.quotas.assertCanCreateProject(user);
     const project = await s.projects.create(user.id, { name, template: 'blank' });
     try {
+      if (links.size || fonts.size) {
+        // The package's files first, then the text again, now with the pictures' project paths.
+        const placed = new Map<string, string>();
+        // A file over the upload limit is left out (its picture stays listed).
+        const wanted = new Set(result.links);
+        for (const [file, bytes] of links) {
+          if (!wanted.has(file)) continue;
+          const f = await s.files.upload(project.id, 'rasmlar', file, bytes, true).catch(() => null);
+          if (f) placed.set(file, f.path);
+        }
+        for (const [file, bytes] of fonts) await s.files.upload(project.id, 'fonts', file, bytes, true).catch(() => null);
+        result = idmlToLatex(parts, name, { picture: (n) => placed.get(n) ?? null });
+      }
       await s.files.upload(project.id, '', 'main.tex', Buffer.from(result.mainTex, 'utf8'), true);
       await s.files.upload(project.id, '', 'sahifa.sty', Buffer.from(result.sahifaSty, 'utf8'), true);
     } catch (err) {
@@ -323,7 +371,7 @@ export async function registerRoutes(app: FastifyInstance, s: Services): Promise
       throw err;
     }
     reply.code(201);
-    return { project: toProjectDTO(project), warnings: result.warnings };
+    return { project: toProjectDTO(project), warnings: result.warnings, pictures: [...links.keys()].filter((n) => result.links.includes(n)).length, fonts: fonts.size };
   });
 
   app.get('/api/projects/:id/export/:format', async (req, reply) => {

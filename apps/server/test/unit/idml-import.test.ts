@@ -25,6 +25,38 @@ describe('InDesign (IDML) import', () => {
     expect(res.statusCode).toBe(404);
   });
 
+  it('takes the pictures and fonts of an InDesign package (.zip) into the project', async () => {
+    ctx = await createTestContext(new FakeRunner(), { PAGE_DESIGN_ENABLED: 'true' });
+    const pkg = Buffer.from(
+      zipSync({
+        'Ona yurt Folder/Ona yurt.idml': new Uint8Array(idml()),
+        'Ona yurt Folder/Links/tog‘.jpg': strToU8('jpeg'),
+        'Ona yurt Folder/Links/eski.psd': strToU8('psd'),
+        'Ona yurt Folder/Document fonts/Kitob-Regular.otf': strToU8('otf'),
+        'Ona yurt Folder/Instructions.txt': strToU8('x'),
+      }),
+    );
+    const res = await ctx.api.inject({ method: 'POST', url: '/api/projects/import-idml', ...multipart('Ona yurt Folder.zip', pkg) });
+    expect(res.statusCode).toBe(201);
+    const body = res.json();
+    expect(body.project.name).toBe('Ona yurt');
+    expect(body).toMatchObject({ pictures: 1, fonts: 1 });
+    expect(body.warnings.find((w: { kind: string }) => w.kind === 'picture')).toBeUndefined();
+    const detail = (await ctx.api.inject(`/api/projects/${body.project.id}`)).json().project;
+    const paths = detail.files.map((f: { path: string }) => f.path).sort();
+    expect(paths).toContain('fonts/Kitob-Regular.otf');
+    expect(paths.some((p: string) => p.startsWith('rasmlar/') && p.endsWith('.jpg'))).toBe(true);
+    const main = detail.files.find((f: { path: string }) => f.path === 'main.tex');
+    // The picture's frame was on a page, not in the text: kept and named at the top.
+    expect((await ctx.api.inject(`/api/projects/${body.project.id}/files/${main.id}`)).body).toMatch(/% Rasm sahifada erkin turgan edi.*rasmlar\//);
+  });
+
+  it('refuses a ZIP without an .idml', async () => {
+    ctx = await createTestContext(new FakeRunner(), { PAGE_DESIGN_ENABLED: 'true' });
+    const res = await ctx.api.inject({ method: 'POST', url: '/api/projects/import-idml', ...multipart('x.zip', Buffer.from(zipSync({ 'a.txt': strToU8('x') }))) });
+    expect(res.statusCode).toBe(400);
+  });
+
   it('makes a project with main.tex and sahifa.sty, and lists what is missing', async () => {
     ctx = await createTestContext(new FakeRunner(), { PAGE_DESIGN_ENABLED: 'true' });
     const res = await ctx.api.inject({ method: 'POST', url: '/api/projects/import-idml', ...multipart('Ona yurt.idml', idml()) });

@@ -64,9 +64,12 @@ export function ProjectListPage() {
   const importIdml = async (file: File) => {
     setImporting(true);
     try {
-      const { project, warnings } = await api.importIdml(file);
+      const { project, warnings, pictures = 0, fonts = 0 } = await api.importIdml(file);
       const count = (kind: string) => warnings.filter((w) => w.kind === kind).length;
-      if (count('picture') || count('font')) toast(t('projects.idmlMissing', { pictures: count('picture'), fonts: count('font') }));
+      const notes: string[] = [];
+      if (pictures || fonts) notes.push(t('projects.idmlPackage', { pictures, fonts }));
+      if (count('picture') || count('font')) notes.push(t('projects.idmlMissing', { pictures: count('picture'), fonts: count('font') }));
+      if (notes.length) toast(notes.join(' '));
       navigate(`/project/${project.id}`);
     } catch (err) {
       toast(errorMessage(err));
@@ -215,7 +218,7 @@ export function ProjectListPage() {
           <input
             ref={idmlInput}
             type="file"
-            accept=".idml"
+            accept=".idml,.zip"
             hidden
             data-testid="import-idml-input"
             onChange={(e) => {

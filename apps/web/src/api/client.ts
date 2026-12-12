@@ -238,11 +238,11 @@ export const api = {
     form.append('file', file, file.name);
     return request<{ projects: ProjectDTO[] }>('POST', '/api/backups/restore', form).then((r) => r.projects);
   },
-  /** «Sahifa dizayni»: an InDesign .idml as a new project; what could not come along is in `warnings`. */
+  /** «Sahifa dizayni»: an InDesign .idml (or a .zip package with Links/ and Document fonts/) as a new project; what could not come along is in `warnings`. */
   importIdml: (file: File) => {
     const form = new FormData();
     form.append('file', file, file.name);
-    return request<{ project: ProjectDTO; warnings: IdmlWarning[] }>('POST', '/api/projects/import-idml', form);
+    return request<{ project: ProjectDTO; warnings: IdmlWarning[]; pictures?: number; fonts?: number }>('POST', '/api/projects/import-idml', form);
   },
   /** «Sahifa dizayni»: the text of a PDF as a new project. */
   importPdf: (file: File) => {

@@ -65,6 +65,24 @@ const elements = (n: XmlNode): XmlNode[] => n.children.filter((c): c is XmlNode 
 /** All descendants with that local name (namespace prefixes ignored). */
 const PT_MM = 25.4 / 72;
 
+/** The file name a Link points at (file:///…/Links/a%20b.png → a b.png). */
+function linkName(link: XmlNode): string {
+  const uri = link.attrs.LinkResourceURI ?? '';
+  return safeDecode(uri.slice(uri.lastIndexOf('/') + 1).replace(/^file:/, ''));
+}
+
+/** A frame's width in points: its path's anchors, scaled by its transform. */
+function frameWidth(frame: XmlNode): number | null {
+  const xs = findAll(frame, 'PathPointType')
+    .map((p) => Number((p.attrs.Anchor ?? '').split(/\s+/)[0]))
+    .filter((x) => Number.isFinite(x));
+  if (xs.length < 2) return null;
+  const t = (frame.attrs.ItemTransform ?? '1 0 0 1 0 0').split(/\s+/).map(Number);
+  const scale = Math.hypot(t[0] ?? 1, t[1] ?? 0) || 1;
+  const w = (Math.max(...xs) - Math.min(...xs)) * scale;
+  return w > 1 ? w : null;
+}
+
 /**
  * An InDesign table as a tabular: l/c/r from the cells' alignment (p{width} for long text),
  * | where every cell edge on a column line has a stroke, \\\\hline or \\\\cline from the row edges,
@@ -270,6 +288,8 @@ export interface IdmlResult {
   design: PageDesignSpec;
   sahifaSty: string;
   warnings: IdmlWarning[];
+  /** File names of the linked pictures (not the PDF of formulas an Oversells export linked). */
+  links: string[];
 }
 
 export class IdmlError extends Error {}
@@ -278,7 +298,16 @@ export class IdmlError extends Error {}
  * Converts the parts of an unzipped .idml (path → XML text) into main.tex and a
  * page design. Throws IdmlError when it is not an IDML document.
  */
-export function idmlToLatex(parts: Record<string, string>, title: string): IdmlResult {
+export interface IdmlImportOptions {
+  /**
+   * A linked picture's file name (as InDesign links it) → its path in the new project when the
+   * file came with the IDML (an InDesign package), else null: an inline picture with a file
+   * becomes \includegraphics, without one it is only listed.
+   */
+  picture?: (name: string) => string | null;
+}
+
+export function idmlToLatex(parts: Record<string, string>, title: string, opts: IdmlImportOptions = {}): IdmlResult {
   const designmap = parts['designmap.xml'];
   if (!designmap || !/<Document\b/.test(designmap)) throw new IdmlError('Not an InDesign IDML document');
   const xml = (path: string) => (parts[path] ? parseXml(parts[path]!) : null);
@@ -397,14 +426,19 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
   // Stories in the order their frames appear on the spreads; then any left over.
   const order: string[] = [];
   const pictures = new Set<string>();
-  const addLinks = (n: XmlNode) => {
+  // Pictures of frames placed on the pages (not in the text) whose files came along: kept, not placed.
+  const floating = new Set<string>();
+  const allLinks = new Set<string>();
+  const addLinks = (n: XmlNode, onPage = false) => {
     // Formulas and drawings Oversells exported come back as LaTeX: their PDF is not a picture.
     const latexFrames = new Set(findAll(n, 'Rectangle').filter((r) => latexOf(r) !== null).flatMap((r) => findAll(r, 'Link')));
     for (const link of findAll(n, 'Link')) {
       if (latexFrames.has(link)) continue;
-      const uri = link.attrs.LinkResourceURI ?? '';
-      const name = safeDecode(uri.slice(uri.lastIndexOf('/') + 1));
-      if (name) pictures.add(name);
+      const name = linkName(link);
+      if (name) allLinks.add(name);
+      const path = name ? opts.picture?.(name) : null;
+      if (name && !path) pictures.add(name);
+      else if (path && onPage) floating.add(path);
     }
   };
   for (const sp of srcs('Spread')) {
@@ -414,7 +448,7 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
       const story = frame.attrs.ParentStory;
       if (story && !order.includes(story)) order.push(story);
     }
-    addLinks(s);
+    addLinks(s, true);
   }
   const storyFiles = new Map<string, string>();
   for (const src of srcs('Story')) {
@@ -435,7 +469,7 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
   }
 
   // Text.
-  const used = { headings: new Set<ParagraphStyle>(), multirow: false, booktabs: false };
+  const used = { headings: new Set<ParagraphStyle>(), multirow: false, booktabs: false, graphicx: false };
   let tables = 0;
   const body: string[] = [];
   const inline = (n: XmlNode): string => {
@@ -445,6 +479,16 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
       if (c.name === 'Content') out += escapeLatex(c.children.filter((x): x is string => typeof x === 'string').join('').replace(/\u2028/g, '\n').replace(/\t/g, ' ').replace(/[\uFEFF\u200B]/g, '')).replace(/\n/g, '\\\\ ');
       else if (c.name === 'Br') out += '\n\n';
       else if (c.name === 'Rectangle' && latexOf(c) !== null) out += latexOf(c);
+      else if ((c.name === 'Rectangle' || c.name === 'Oval' || c.name === 'Polygon') && findAll(c, 'Link').length) {
+        // An inline picture: its file when it came with the IDML, at the frame's width.
+        const name = linkName(findAll(c, 'Link')[0]!);
+        const path = name ? opts.picture?.(name) : null;
+        if (path) {
+          used.graphicx = true;
+          const w = frameWidth(c);
+          out += `\\includegraphics[${w ? `width=${Math.round(w * PT_MM)}mm` : 'width=\\linewidth'}]{${path}}`;
+        }
+      }
       else if (c.name === 'Footnote') out += `\\footnote{${trimBreaks(paragraphText(c).replace(/\n\n+/g, ' '))}}`;
       else if (c.name === 'CharacterStyleRange') {
         const text = inline(c);
@@ -516,7 +560,8 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
   const h = round1(pageH * PT_TO_MM);
   const notes = warnings
     .filter((x) => x.kind === 'font' || x.kind === 'picture')
-    .map((x) => `% ${x.kind === 'font' ? 'Shrift' : 'Rasm (IDML ichida emas, alohida yuklang)'}: ${commentLine((x as { name: string }).name)}`);
+    .map((x) => `% ${x.kind === 'font' ? 'Shrift' : 'Rasm (IDML ichida emas, alohida yuklang)'}: ${commentLine((x as { name: string }).name)}`)
+    .concat([...floating].map((p) => `% Rasm sahifada erkin turgan edi (matn ichida emas), joylashtiring: ${commentLine(p)}`));
   const mainTex = [
     `% Imported from InDesign (IDML): ${commentLine(escapeLatex(title))}`,
     '% Styles are in sahifa.sty («Sahifa» button); page size and margins come from the IDML.',
@@ -528,6 +573,7 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
     '\\usepackage{babel}',
     '\\babelprovide[import=uz-Latn, main]{uzbek}',
     '\\def\\uzbekhyphenmins{22}',
+    ...(used.graphicx ? ['\\usepackage{graphicx}'] : []),
     ...(used.multirow ? ['\\usepackage{multirow}'] : []),
     ...(used.booktabs ? ['\\usepackage{booktabs}'] : []),
     '\\usepackage{sahifa} % Oversells sahifa dizayni (sahifa.sty)',
@@ -539,7 +585,7 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
     '\\end{document}',
     '',
   ].join('\n');
-  return { mainTex, design: spec, sahifaSty: generatePageDesignPackage(spec), warnings };
+  return { mainTex, design: spec, sahifaSty: generatePageDesignPackage(spec), warnings, links: [...allLinks] };
 }
 
 /** The paragraph ranges of a story, not those inside footnotes or tables (their parents write them). */
