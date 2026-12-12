@@ -39,7 +39,7 @@ if grep -qx 'app=coreldraw' "$tmp/x/.oversells" 2>/dev/null; then
   rm -f "$tmp/x/.oversells"
   app="${OVERSELLS_COREL_APP:-$(newest /Applications/CorelDRAW*/CorelDRAW*.app /Applications/CorelDRAW*.app)}"
   [ -n "$app" ] || { echo "CorelDRAW topilmadi (/Applications ichida)." >&2; exit 3; }
-  book="$(find "$tmp/x" -maxdepth 1 -name '*.pdf' ! -name '* - muqova.pdf' ! -name '* - muqova (CMYK).pdf' ! -name '* - egri chiziqli.pdf' | head -n 1)"
+  book="$(find "$tmp/x" -maxdepth 1 -name '*.pdf' ! -name '* - muqova.pdf' ! -name '* - muqova (*).pdf' ! -name '* - egri chiziqli.pdf' ! -name '* - bosma u*n.pdf' | head -n 1)"
   [ -n "$book" ] || { echo "Paketda kitob PDF yoʻq." >&2; exit 4; }
   name="$(basename "$book" .pdf)"
   dest="$HOME/Documents/Oversells CorelDRAW/$name"

@@ -689,6 +689,9 @@ panel next to the code (it stays usable) with:
   leader to the page number. The import leaves these styles, and the ones
   every export adds (lists, quotes, captions, footnotes, the title), out of
   the design, so exporting again does not pile up «Izoh 2».
+  Swatches are named after the style (or the cover part) that uses them,
+  each with a CMYK twin, in the «Oversells kitob» and «Bosma uçun (CMYK)»
+  colour groups; the cover's colours come along when the project has one.
   **InDesignʼda ochish** (the desktop app on a Mac with InDesign): one click
   opens the project in InDesign. `desktop/mac/install-app.sh` also installs a
   small windowless helper, `~/Applications/Oversells Yordamchi.app`, for
@@ -716,7 +719,15 @@ panel next to the code (it stays usable) with:
   not editable as text), `Sahifalar/001.pdf …` (every page on its own, from
   `pdfseparate`, to open a big book a part at a time), the cover also as
   `<name> - muqova (CMYK).pdf` (Ghostscript, colours and pictures in CMYK
-  for print) and `OQING.txt`, a short guide in Uzbek (File → Open,
+  for print) and with its guides drawn over it, `<name> - muqova (yordamçi
+  çiziqlar).pdf` (trim blue, bleed or turn-in red dashed, spine and hinge
+  folds magenta, safe area 10 mm inside green dotted, from the cover
+  geometry), `<name> - bosma uçun.pdf` (every page on a page 12 mm larger
+  each side, crop marks, book name and page number in the margin, TrimBox and
+  BleedBox set; XeLaTeX with eso-pic in the sandbox), `Ranglar/<name>
+  ranglari.xml` and `.ase` (the colours of the styles and the cover, named,
+  in RGB and with CMYK twins by the simple formula; CorelDRAW palette and
+  Adobe Swatch Exchange) and `OQING.txt`, a short guide in Uzbek (File → Open,
   «Import text as: Text», fonts, Save As .cdr).
   **CorelDRAWʼda ochish** on a Mac with CorelDRAW works like the InDesign
   one: a ticket of kind `coreldraw`, the helper puts the package into

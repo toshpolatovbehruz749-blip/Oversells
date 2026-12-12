@@ -219,10 +219,14 @@ describe('InDesign (IDML) export', () => {
     expect(Object.keys(pkg).sort()).toEqual([
       '.oversells',
       'OQING.txt',
+      'Ona yurt - bosma uçun.pdf',
       'Ona yurt - egri chiziqli.pdf',
       'Ona yurt - muqova (CMYK).pdf',
+      'Ona yurt - muqova (yordamçi çiziqlar).pdf',
       'Ona yurt - muqova.pdf',
       'Ona yurt.pdf',
+      'Ranglar/Ona yurt ranglari.ase',
+      'Ranglar/Ona yurt ranglari.xml',
       'Rasmlar/rasmlar/daryo.png',
       'Sahifalar/001.pdf',
       'Sahifalar/002.pdf',
@@ -231,6 +235,12 @@ describe('InDesign (IDML) export', () => {
     ]);
     expect(strFromU8(pkg['Sahifalar/002.pdf']!)).toContain('page 2');
     expect(strFromU8(pkg['OQING.txt']!)).toContain('muqova (CMYK).pdf');
+    expect(strFromU8(pkg['OQING.txt']!)).toContain('bosma uçun.pdf');
+    // The cover's colours in the palettes, RGB and CMYK.
+    const xml = strFromU8(pkg['Ranglar/Ona yurt ranglari.xml']!);
+    expect(xml).toMatch(/<color cs="RGB" tints="[\d.,]+" name="Muqova: old tomoni"\/>/);
+    expect(xml).toContain('name="Muqova: old tomoni (CMYK)"');
+    expect(strFromU8(pkg['Ranglar/Ona yurt ranglari.ase']!.slice(0, 4))).toBe('ASEF');
     expect(strFromU8(pkg['Ona yurt - egri chiziqli.pdf']!)).toContain('curves');
     expect(strFromU8(pkg['OQING.txt']!)).toContain('egri chiziqli.pdf');
     expect(strFromU8(pkg['.oversells']!)).toBe('app=coreldraw\n');

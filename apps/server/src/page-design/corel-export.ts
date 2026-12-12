@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { strToU8, zipSync, type Zippable } from 'fflate';
-import { COVER_FILE, readCover } from '@oversells/shared';
+import { aseFile, bookPalette, corelPaletteXml, COVER_FILE, coverGuidesTex, PAGE_DESIGN_FILE, printMarksTex, readCover, readPageDesign, type CoverSpec } from '@oversells/shared';
 import type { DocManager } from '../collab/doc-manager.js';
 import type { CompileService } from '../compile/compile-service.js';
 import type { Storage } from '../storage/storage.js';
@@ -24,8 +24,9 @@ export interface CorelExport {
  * when the project has one, the original pictures, the book's fonts (uploaded ones and the files
  * of those the PDF uses, from the TeX image), the same PDF with its text as curves (exactly like
  * the book on a computer without the fonts), every page as a PDF of its own (Sahifalar/, for
- * opening a big book a part at a time), the cover also in CMYK for print, and a short guide in
- * Uzbek.
+ * opening a big book a part at a time), the cover also in CMYK for print, the book for the
+ * printing house (crop marks, TrimBox), the cover with its guides drawn over it, the book's
+ * colours as CorelDRAW and Adobe palettes, and a short guide in Uzbek.
  * `.oversells` tells the Mac helper which program opens it.
  */
 export async function buildCorelExport(
@@ -46,17 +47,40 @@ export async function buildCorelExport(
   // The cover, compiled now from muqova.tex (as the «Muqova PDF» button does).
   let coverFailed = false;
   const cover = project.files.find((f) => f.path === COVER_FILE && f.kind === 'text');
-  if (cover && readCover(await deps.docs.getText(cover.id)) !== null) {
+  const coverSpec: CoverSpec | null = cover ? readCover(await deps.docs.getText(cover.id)) : null;
+  const engine = project.compiler === 'lualatex' ? 'lualatex' : 'xelatex';
+  if (cover && coverSpec !== null) {
     await deps.docs.flushProject(projectId);
     const files = await Promise.all(project.files.map(async (f) => ({ path: f.path, data: await deps.storage.get(f.storageKey) })));
-    const result = await deps.compile.render(`corel-cover-${projectId}-${Date.now()}`, files, project.compiler === 'lualatex' ? 'lualatex' : 'xelatex', COVER_FILE);
+    const result = await deps.compile.render(`corel-cover-${projectId}-${Date.now()}`, files, engine, COVER_FILE);
     if (result.status === 'success' && result.pdf) {
       pkg[`${name} - muqova.pdf`] = [new Uint8Array(result.pdf), { level: 6 }];
       // The same cover with every colour and picture in CMYK (Ghostscript in the sandbox), for print.
       const cmyk = await deps.compile.convert(`corel-cmyk-${projectId}-${Date.now()}`, [{ path: 'input.pdf', data: result.pdf }], 'pdf-cmyk').catch(() => null);
       const out = cmyk?.status === 'success' ? cmyk.files.find((f) => f.path === 'cmyk.pdf')?.data : undefined;
       if (out) pkg[`${name} - muqova (CMYK).pdf`] = [new Uint8Array(out), { level: 6 }];
+      // The cover with its trim, bleed, folds and safe area drawn over it (for placing, not print).
+      const guides = await deps.compile
+        .render(`corel-guides-${projectId}-${Date.now()}`, [{ path: 'muqova.pdf', data: result.pdf }, { path: 'chiziqlar.tex', data: Buffer.from(coverGuidesTex('muqova.pdf', coverSpec), 'utf8') }], 'xelatex', 'chiziqlar.tex')
+        .catch(() => null);
+      if (guides?.status === 'success' && guides.pdf) pkg[`${name} - muqova (yordamçi çiziqlar).pdf`] = [new Uint8Array(guides.pdf), { level: 6 }];
     } else coverFailed = true;
+  }
+
+  // The book for the printing house: every page with crop marks around it, TrimBox set.
+  const bookPdf = await deps.storage.get(job.pdfKey);
+  const marked = await deps.compile
+    .render(`corel-print-${projectId}-${Date.now()}`, [{ path: 'kitob.pdf', data: bookPdf }, { path: 'bosma.tex', data: Buffer.from(printMarksTex('kitob.pdf', project.name), 'utf8') }], 'xelatex', 'bosma.tex')
+    .catch(() => null);
+  if (marked?.status === 'success' && marked.pdf) pkg[`${name} - bosma uçun.pdf`] = [new Uint8Array(marked.pdf), { level: 6 }];
+
+  // The book's colours (styles and cover) as palettes.
+  const designFile = project.files.find((f) => f.path === PAGE_DESIGN_FILE && f.kind === 'text');
+  const design = designFile ? readPageDesign(await deps.docs.getText(designFile.id)) : null;
+  const palette = bookPalette(design, coverSpec);
+  if (palette.length) {
+    pkg[`Ranglar/${name} ranglari.xml`] = strToU8(corelPaletteXml(`${name} ranglari`, palette));
+    pkg[`Ranglar/${name} ranglari.ase`] = aseFile(`${name} ranglari`, palette);
   }
 
   // Original pictures (to swap a low-resolution import for the full one) and uploaded fonts.
@@ -79,7 +103,7 @@ export async function buildCorelExport(
   }
   const outlined = await outlinedPdf(deps, projectId, job);
   // Every page on its own: Sahifalar/001.pdf … (as many digits as the last page needs).
-  const split = await deps.compile.convert(`corel-pages-${projectId}-${Date.now()}`, [{ path: 'input.pdf', data: await deps.storage.get(job.pdfKey) }], 'pdf-pages').catch(() => null);
+  const split = await deps.compile.convert(`corel-pages-${projectId}-${Date.now()}`, [{ path: 'input.pdf', data: bookPdf }], 'pdf-pages').catch(() => null);
   const pageFiles = (split?.status === 'success' ? split.files : [])
     .map((f) => ({ n: Number(/^p-(\d+)\.pdf$/.exec(f.path)?.[1] ?? NaN), data: f.data }))
     .filter((f) => Number.isInteger(f.n) && f.n > 0)
@@ -89,11 +113,25 @@ export async function buildCorelExport(
   if (outlined) pkg[`${name} - egri chiziqli.pdf`] = [new Uint8Array(outlined), { level: 6 }];
   const main = project.files.find((f) => f.path === project.mainFile && f.kind === 'text');
   const mainFont = main ? /\\setmainfont\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/.exec(await deps.docs.getText(main.id))?.[1] : undefined;
-  pkg['OQING.txt'] = strToU8(guide(name, !!pkg[`${name} - muqova.pdf`], coverFailed, fonts, mainFont ?? null, !!outlined, pageFiles.length, !!pkg[`${name} - muqova (CMYK).pdf`]));
+  pkg['OQING.txt'] = strToU8(guide(name, !!pkg[`${name} - muqova.pdf`], coverFailed, fonts, mainFont ?? null, !!outlined, pageFiles.length, !!pkg[`${name} - muqova (CMYK).pdf`], {
+    print: !!pkg[`${name} - bosma uçun.pdf`],
+    guides: !!pkg[`${name} - muqova (yordamçi çiziqlar).pdf`],
+    colours: palette.length,
+  }));
   return { fileName: `${name} (CorelDRAW).zip`, name, data: zipSync(pkg), coverFailed };
 }
 
-function guide(name: string, cover: boolean, coverFailed: boolean, fonts: string[], mainFont: string | null, outlined: boolean, pages: number, cmyk: boolean): string {
+function guide(
+  name: string,
+  cover: boolean,
+  coverFailed: boolean,
+  fonts: string[],
+  mainFont: string | null,
+  outlined: boolean,
+  pages: number,
+  cmyk: boolean,
+  more: { print: boolean; guides: boolean; colours: number },
+): string {
   return [
     `«${name}» — CorelDRAW uçun paket (Oversells)`,
     '',
@@ -106,7 +144,7 @@ function guide(name: string, cover: boolean, coverFailed: boolean, fonts: string
           '   CorelDRAW tezroq oçadi va işlaydi.',
         ]
       : []),
-    cover ? `2. Muqova: «${name} - muqova.pdf» (orqa muqova, umurtqa va old muqova bitta yoyilmada).${cmyk ? `\r\n   Bosmaxona uçun CMYK nusxasi: «${name} - muqova (CMYK).pdf».` : ''}` : coverFailed ? '2. Muqova: loyihada muqova bor, lekin kompilyatsiya bölmadi — Oversells\'da «Muqova PDF» ni tekşiring.' : '2. Muqova: loyihada muqova yöq («Sahifa» → «Muqova» bölimida yaratiş mumkin).',
+    cover ? `2. Muqova: «${name} - muqova.pdf» (orqa muqova, umurtqa va old muqova bitta yoyilmada).${cmyk ? `\r\n   Bosmaxona uçun CMYK nusxasi: «${name} - muqova (CMYK).pdf».` : ''}${more.guides ? `\r\n   «${name} - muqova (yordamçi çiziqlar).pdf»: kesiş (kök), bleed (qizil), umurtqa bukilişi (puşti)\r\n   va xavfsiz hudud (yaşil) çizilgan nusxa. Narsalarni joylaştirişda qarang, bosmaga bermang.` : ''}` : coverFailed ? '2. Muqova: loyihada muqova bor, lekin kompilyatsiya bölmadi — Oversells\'da «Muqova PDF» ni tekşiring.' : '2. Muqova: loyihada muqova yöq («Sahifa» → «Muqova» bölimida yaratiş mumkin).',
     '3. «Rasmlar» papkasida rasmlarning asl fayllari: CorelDRAW PDF\'dagi rasmni',
     '   sifatini yöqotmasdan almaştiriş kerak bölsa, şulardan foydalaning.',
     fonts.length
@@ -124,6 +162,19 @@ function guide(name: string, cover: boolean, coverFailed: boolean, fonts: string
           `5. «${name} - egri chiziqli.pdf»: xuddi şu kitob, lekin matni egri çiziqqa aylantirilgan.`,
           '   Şrift kerak emas, kitobdagidek aniq körinadi; matnni tahrirlab bölmaydi. Bosmaxona yoki',
           '   yakuniy körinişni tekşiriş uçun şunisini oçing.',
+        ]
+      : []),
+    ...(more.print
+      ? [
+          `6. «${name} - bosma uçun.pdf»: har bet atrofida kesiş belgilari va bet raqami, PDF'da TrimBox`,
+          '   belgilangan. Bosmaxona şunday fayl söraydi.',
+        ]
+      : []),
+    ...(more.colours
+      ? [
+          `7. «Ranglar» papkasida kitob va muqova ranglari (${more.colours} ta): CorelDRAW'da Window →`,
+          "   Palettes → Open Palette bilan «.xml» ni, Adobe dasturlarida «.ase» ni oçing. Har rangning",
+          '   CMYK nusxasi ham bor (oddiy formula bilan, bosmaxona profili biroz farq qilişi mumkin).',
         ]
       : []),
     '',

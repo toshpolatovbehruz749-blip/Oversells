@@ -10,6 +10,9 @@ import {
   pagesFromLog,
   projectToIdml,
   readPageDesign,
+  bookPalette,
+  readCover,
+  COVER_FILE,
   snippetSizes,
   type IdmlExportWarning,
   type IdmlGraphic,
@@ -114,6 +117,8 @@ export async function buildIdmlExport(
     page: setup,
     pages,
     picture: (p) => pictureCache.get(p) ?? null,
+    // Swatches named after their styles, and the cover's colours too.
+    colours: bookPalette(design, texts.has(COVER_FILE) ? readCover(texts.get(COVER_FILE)!) : null),
     ...(graphics ? { graphic: (i: number) => graphics.list[i] ?? null } : {}),
   });
 

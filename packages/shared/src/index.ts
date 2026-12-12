@@ -23,3 +23,5 @@ export * from './latex-blocks.js';
 export * from './pdf-text.js';
 export * from './page-design-ai.js';
 export * from './pdf-fonts.js';
+export * from './palette.js';
+export * from './print-marks.js';

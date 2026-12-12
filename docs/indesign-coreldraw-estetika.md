@@ -50,7 +50,7 @@ Maqsad: Oversells bergan InDesign va CorelDRAW fayllari oçilganda dizayner uçu
   uslubida bir bosişda yoqiladi). Qayta import qilganda «Izoh 2» kabi takror uslublar endi
   yiğilmaydi.
 
-**G. Ranglar va bosma.**
+**G. Ranglar va bosma.** ✅ *Bajarildi (2026-12-13).*
 - Barça ranglar InDesign'da CMYK nusxasi bilan ham (namunalar paneli toza va tartibli).
 - Rang guruhi «Oversells kitob» (kitob ranglari bir joyda).
 - CorelDRAW paketiga kitob ranglari palitrasi (.xml, Corel palitrasi).
@@ -61,3 +61,16 @@ Maqsad: Oversells bergan InDesign va CorelDRAW fayllari oçilganda dizayner uçu
 Har bosqiçdan keyin: testlar, haqiqiy tekşiruv (IDML ni qayta öqiş, PDF'larni tekşiriş),
 README, PLAN, commit, ilovani yangilaş. InDesign va CorelDRAW'ning özida tekşirib bölmaydi,
 çunki ular bu kompyuterda yöq.
+
+## G bosqiç natijasi
+
+- InDesign: har rang öz uslubi nomi bilan («Iqtibos», «Muqova: old tomoni»), yonida CMYK
+  nusxasi; «Oversells kitob» va «Bosma uçun (CMYK)» guruhlarida. Muqova ranglari ham qöşildi.
+- CorelDRAW paketi: «Ranglar» papkasida .xml (CorelDRAW palitrasi) va .ase (Adobe) fayllari;
+  «… - bosma uçun.pdf» (kesiş belgilari, bet raqami, TrimBox); «… - muqova (yordamçi
+  çiziqlar).pdf» (kesiş, bleed, umurtqa, xavfsiz hudud).
+- CMYK qiymatlari oddiy formula bilan: boşlanğiç nuqta, bosmaxona profili biroz farq qilişi
+  mumkin (OQING.txt da yozilgan).
+- InDesign va CorelDRAW'ning özida oçib körilmagan.
+
+Reja töla bajarildi (E, F, G).

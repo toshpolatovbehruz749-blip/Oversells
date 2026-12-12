@@ -1,3 +1,4 @@
+import { rgbToCmyk, type BookColour } from './palette.js';
 import { latexToBlocks, type Block, type Run, type TableRun, type TextRun } from './latex-blocks.js';
 import type { Align, CharacterStyle, HeaderLine, MasterPage, Ornament, PageDesignSpec, ParagraphStyle, Slot } from './page-design.js';
 
@@ -68,6 +69,8 @@ export interface IdmlExportInput {
    * true }).graphics; null keeps that one as text.
    */
   graphic?: (index: number) => IdmlGraphic | null;
+  /** The book's colours with names (bookPalette): swatches named so, the cover's ones included. */
+  colours?: BookColour[];
 }
 
 export type IdmlExportWarning =
@@ -189,9 +192,12 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
 
   // Colours.
   const colours = new Map<string, string>();
-  const colour = (hex: string | undefined) => {
+  // Swatch names of colours the export itself uses (the formula style's).
+  const colourNames = new Map<string, string>();
+  const colour = (hex: string | undefined, name?: string) => {
     if (!hex || !/^[0-9A-Fa-f]{6}$/.test(hex)) return undefined;
     const key = hex.toUpperCase();
+    if (name && !colourNames.has(key)) colourNames.set(key, name);
     if (!colours.has(key)) colours.set(key, `Color/RGB ${key}`);
     return colours.get(key)!;
   };
@@ -339,7 +345,7 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     cStyles.push({ self, name: refName(name), ...characterAttrs(c, colour) });
   }
   const FORMULA = 'CharacterStyle/Formula (LaTeX)';
-  cStyles.push({ self: FORMULA, name: 'Formula (LaTeX)', attrs: { FontStyle: 'Italic', FillColor: colour('1F4E79') }, props: [] });
+  cStyles.push({ self: FORMULA, name: 'Formula (LaTeX)', attrs: { FontStyle: 'Italic', FillColor: colour('1F4E79', 'Formula (LaTeX)') }, props: [] });
   const NO_CHAR = 'CharacterStyle/$ID/[No character style]';
   const OBJ_FORMULA = 'ObjectStyle/Formula';
   const OBJ_PICTURE = 'ObjectStyle/Rasm';
@@ -777,18 +783,45 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     `</RootObjectStyleGroup>\n` +
     `</idPkg:Styles>\n`;
 
+  // Swatches: every colour in RGB (as in the PDF) in the «Oversells kitob» group, and its CMYK
+  // twin (simple formula, a starting point for print) in «Bosma uçun (CMYK)».
+  for (const c of input.colours ?? []) colour(c.hex);
+  const swatchName = new Map((input.colours ?? []).map((c) => [c.hex.toUpperCase(), c.name]));
+  const used = new Set<string>(['Black', 'Paper', 'Registration', 'None']);
+  const unique = (n: string) => {
+    let name = n;
+    for (let i = 2; used.has(name); i++) name = `${n} ${i}`;
+    used.add(name);
+    return name;
+  };
+  const swatches = [...colours.entries()].map(([hex, self]) => {
+    const base = swatchName.get(hex) ?? colourNames.get(hex) ?? `RGB ${hex}`;
+    return { hex, self, name: unique(base), cmykSelf: `Color/CMYK ${hex}`, cmykName: unique(`${base} (CMYK)`) };
+  });
+  const groupXml = (self: string, name: string, root: boolean, refs: string[]) =>
+    `<ColorGroup Self="${esc(self)}" Name="${esc(name)}" IsRootColorGroup="${root}">` +
+    refs.map((r, i) => `<ColorGroupSwatch Self="${esc(self)}s${i}" SwatchItemRef="${esc(r)}" />`).join('') +
+    `</ColorGroup>\n`;
   const graphic =
     `${HEAD}\n<idPkg:Graphic ${PKG} DOMVersion="${DOM}">\n` +
     `<Color Self="Color/Black" Model="Process" Space="CMYK" ColorValue="0 0 0 100" ColorOverride="Specialblack" Name="Black" ColorEditable="false" ColorRemovable="false" Visible="true" SwatchCreatorID="7937" />\n` +
     `<Color Self="Color/Paper" Model="Process" Space="CMYK" ColorValue="0 0 0 0" ColorOverride="Specialpaper" Name="Paper" ColorEditable="true" ColorRemovable="false" Visible="true" SwatchCreatorID="7937" />\n` +
     `<Color Self="Color/Registration" Model="Registration" Space="CMYK" ColorValue="100 100 100 100" ColorOverride="Specialregistration" Name="Registration" ColorEditable="false" ColorRemovable="false" Visible="true" SwatchCreatorID="7937" />\n` +
-    [...colours.entries()]
-      .map(([hex, self]) => {
-        const v = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
-        return `<Color Self="${esc(self)}" Model="Process" Space="RGB" ColorValue="${v}" ColorOverride="Normal" Name="${esc(self.slice('Color/'.length))}" ColorEditable="true" ColorRemovable="true" Visible="true" SwatchCreatorID="7937" />\n`;
+    swatches
+      .map((sw) => {
+        const v = [0, 2, 4].map((i) => parseInt(sw.hex.slice(i, i + 2), 16)).join(' ');
+        return (
+          `<Color Self="${esc(sw.self)}" Model="Process" Space="RGB" ColorValue="${v}" ColorOverride="Normal" Name="${esc(sw.name)}" ColorEditable="true" ColorRemovable="true" Visible="true" SwatchCreatorID="7937" />\n` +
+          `<Color Self="${esc(sw.cmykSelf)}" Model="Process" Space="CMYK" ColorValue="${rgbToCmyk(sw.hex).join(' ')}" ColorOverride="Normal" Name="${esc(sw.cmykName)}" ColorEditable="true" ColorRemovable="true" Visible="true" SwatchCreatorID="7937" />\n`
+        );
       })
       .join('') +
     `<Swatch Self="Swatch/None" Name="None" ColorEditable="false" ColorRemovable="false" Visible="true" SwatchCreatorID="7937" />\n` +
+    groupXml('ColorGroup/[Root Color Group]', '[Root Color Group]', true, ['Swatch/None', 'Color/Registration', 'Color/Paper', 'Color/Black']) +
+    (swatches.length
+      ? groupXml('ColorGroup/Oversells kitob', 'Oversells kitob', false, swatches.map((sw) => sw.self)) +
+        groupXml('ColorGroup/Bosma uçun (CMYK)', 'Bosma uçun (CMYK)', false, swatches.map((sw) => sw.cmykSelf))
+      : '') +
     `<StrokeStyle Self="StrokeStyle/$ID/Solid" Name="$ID/Solid" />\n` +
     `</idPkg:Graphic>\n`;
 
