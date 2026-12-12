@@ -46,10 +46,12 @@ describe('IDML import', () => {
       expect.arrayContaining([
         { kind: 'font', name: 'Minion Pro' },
         { kind: 'picture', name: 'tog‘.jpg' },
-        { kind: 'table', count: 1 },
       ]),
     );
     expect(r.mainTex).toContain('% Rasm (IDML ichida emas, alohida yuklang): tog‘.jpg');
+    // A table without strokes or column elements still becomes a tabular.
+    expect(r.mainTex).toContain('\\begin{tabular}{ll}\nKatak bir & Katak ikki \\\\\n\\end{tabular}');
+    expect(r.warnings.find((w) => w.kind === 'table')).toBeUndefined();
     expect(readPageDesign(r.sahifaSty)).toEqual(r.design);
   });
 

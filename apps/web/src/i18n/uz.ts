@@ -532,7 +532,7 @@ const uz = {
     open: 'InDesignʼda ochish',
     openHint: 'Loyihani {{app}}da ochadi: Hujjatlar → Oversells InDesign papkasiga .idml, rasmlar va shriftlar yoziladi. Brauzer birinchi marta «Oversells InDesign» ilovasini ochishga ruxsat soʻraydi',
     opening: '{{app}} ochilmoqda… Birinchi marta brauzer ruxsat soʻrasa, «Ochish» ni bosing.',
-    hint: 'InDesign (IDML): matn, uslublar, ustalar, izohlar va rasmlar oʻtadi; formulalar va TikZ chizmalar kitobdagidek vektor rasm boʻlib (Links/formulalar.pdf) satr ichida turadi, Oversellsʼga qaytib import qilinsa yana LaTeX boʻladi. Rasmli loyiha .zip boʻlib keladi: ochib, .idml ni InDesignʼda oching (Links papkasi yonida tursin)',
+    hint: 'InDesign (IDML): matn, uslublar, ustalar, izohlar va rasmlar oʻtadi; formulalar va TikZ chizmalar kitobdagidek vektor rasm boʻlib (Links/formulalar.pdf) satr ichida turadi, jadvallar InDesignʼning haqiqiy jadvali boʻladi (ustunlar, chiziqlar, birlashtirilgan kataklar); Oversellsʼga qaytib import qilinsa yana LaTeX boʻladi. Rasmli loyiha .zip boʻlib keladi: ochib, .idml ni InDesignʼda oching (Links papkasi yonida tursin)',
     done: 'InDesign fayli (.idml) yuklandi.',
     doneZip: 'InDesign paketi (.zip) yuklandi: ochib, ichidagi .idml ni InDesignʼda oching.',
     formulas: '{{count}} ta formula rasm boʻlolmadi (LaTeX xatosi), InDesignʼda matn boʻlib qoldi («Formula (LaTeX)» uslubi). Avval loyihani kompilyatsiya qilib tekshiring.',

@@ -531,7 +531,7 @@ const en: Messages = {
     open: 'Open in InDesign',
     openHint: 'Opens the project in {{app}}: the .idml, pictures and fonts go into Documents → Oversells InDesign. The first time, the browser asks to open the «Oversells InDesign» app',
     opening: 'Opening {{app}}… If the browser asks the first time, choose «Open».',
-    hint: 'InDesign (IDML): text, styles, masters, footnotes and pictures go over; formulas and TikZ drawings go as vector pictures set by LaTeX (Links/formulalar.pdf), inline on the baseline, and become LaTeX again when imported back. A project with pictures comes as a .zip: unpack it and open the .idml in InDesign (keep the Links folder next to it)',
+    hint: 'InDesign (IDML): text, styles, masters, footnotes and pictures go over; formulas and TikZ drawings go as vector pictures set by LaTeX (Links/formulalar.pdf), inline on the baseline; tables become real InDesign tables (columns, rules, merged cells); both become LaTeX again when imported back. A project with pictures comes as a .zip: unpack it and open the .idml in InDesign (keep the Links folder next to it)',
     done: 'InDesign file (.idml) downloaded.',
     doneZip: 'InDesign package (.zip) downloaded: unpack it and open the .idml inside in InDesign.',
     formulas: '{{count}} formula(s) could not be set as pictures (LaTeX error) and stay text in InDesign (style «Formula (LaTeX)»). Compile the project to check.',

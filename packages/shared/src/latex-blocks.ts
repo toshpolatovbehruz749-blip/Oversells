@@ -49,7 +49,40 @@ export interface GraphicRun {
 export interface BreakRun {
   type: 'break';
 }
-export type Run = TextRun | FootnoteRun | PictureRun | BreakRun | GraphicRun;
+export type Run = TextRun | FootnoteRun | PictureRun | BreakRun | GraphicRun | TableRun;
+
+/** A column of a table: alignment and, for p{…}/X columns, a width. */
+export interface TableColumn {
+  align: BlockAlign;
+  widthMm?: number;
+  /** Share of the text width (p{0.3\\linewidth}). */
+  widthShare?: number;
+  /** A tabularx X column: shares what the others leave. */
+  flex?: boolean;
+}
+export interface TableCell {
+  row: number;
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+  /** From \\multicolumn; else the column's. */
+  align?: BlockAlign;
+  paragraphs: Run[][];
+}
+/** A tabular as a table: its grid, cells (covered ones left out) and rules. */
+export interface TableRun {
+  type: 'table';
+  columns: TableColumn[];
+  rows: number;
+  cells: TableCell[];
+  /** Horizontal rules above each row and below the last (rows + 1 lists of a weight per column, pt; 0 = none). */
+  hrules: number[][];
+  /** Vertical rules left of each column and right of the last (columns + 1). */
+  vrules: boolean[];
+  /** The whole width of tabular* / tabularx. */
+  widthMm?: number;
+  widthShare?: number;
+}
 
 /** LaTeX of one formula or drawing, set on its own (graphicsDocument). */
 export interface GraphicSnippet {
@@ -414,6 +447,91 @@ class Parser {
     }
     this.formula(this.s.slice(start, j), display, style);
     this.i = Math.min(this.s.length, j + open.length);
+  }
+
+  /** A tabular's grid: columns from the spec, rows and cells (\\multicolumn, \\multirow), rules. */
+  private table(spec: string, body: string, width: string | null): TableRun {
+    const { columns, vrules } = parseColumnSpec(spec);
+    const run: TableRun = { type: 'table', columns, rows: 0, cells: [], hrules: [], vrules };
+    if (width) {
+      const w = dimension(width);
+      if (w?.share !== undefined) run.widthShare = w.share;
+      else if (w?.mm !== undefined) run.widthMm = w.mm;
+    }
+    const n = () => Math.max(1, run.columns.length);
+    const rule = (weights: number[] | undefined, w: number, from = 0, to = n() - 1) => {
+      const list = weights ?? [];
+      for (let c = from; c <= to && c < n(); c++) list[c] = Math.max(list[c] ?? 0, w);
+      return list;
+    };
+    const covered = new Set<string>();
+    let pending: number[] = [];
+    const segments = splitTop(body.replace(/\\(endfirsthead|endhead|endfoot|endlastfoot)\b/g, ''), 'row');
+    for (let seg of segments) {
+      // Rules and spacing at the start of a row.
+      for (;;) {
+        seg = seg.replace(/^\s*\[[^\]]*\]/, '').replace(/^\s+/, '');
+        const m = /^\\(hline|toprule|midrule|bottomrule|cline|cmidrule|addlinespace|rowcolor|noalign|specialrule)\b(\s*\[[^\]]*\])?(\s*\([^)]*\))?/.exec(seg);
+        if (!m) break;
+        seg = seg.slice(m[0].length);
+        const arg = /^\s*\{([^{}]*)\}/.exec(seg);
+        const cmd = m[1]!;
+        if ((cmd === 'cline' || cmd === 'cmidrule' || cmd === 'rowcolor' || cmd === 'noalign' || cmd === 'specialrule') && arg) seg = seg.slice(arg[0].length);
+        if (cmd === 'specialrule') for (let k = 0; k < 2; k++) {
+          const more = /^\s*\{[^{}]*\}/.exec(seg);
+          if (more) seg = seg.slice(more[0].length);
+        }
+        if (cmd === 'hline') pending = rule(pending, 0.4);
+        else if (cmd === 'toprule' || cmd === 'bottomrule') pending = rule(pending, 0.8);
+        else if (cmd === 'midrule') pending = rule(pending, 0.5);
+        else if ((cmd === 'cline' || cmd === 'cmidrule') && arg) {
+          const r = /(\d+)\s*-\s*(\d+)/.exec(arg[1]!);
+          if (r) pending = rule(pending, cmd === 'cline' ? 0.4 : 0.5, Number(r[1]) - 1, Number(r[2]) - 1);
+        }
+      }
+      if (!seg.trim()) continue;
+      const row = run.rows++;
+      run.hrules[row] = pending;
+      pending = [];
+      let col = 0;
+      for (const raw of splitTop(seg, 'cell')) {
+        let text = raw.trim();
+        // The empty place a \multirow above keeps in this row.
+        if (covered.has(`${row}:${col}`)) {
+          col++;
+          if (!text) continue;
+          while (covered.has(`${row}:${col}`)) col++;
+        }
+        const cell: TableCell = { row, col, rowSpan: 1, colSpan: 1, paragraphs: [] };
+        const mc = /^\\multicolumn\s*\{\s*(\d+)\s*\}\s*\{([^{}]*)\}\s*\{([\s\S]*)\}\s*$/.exec(text);
+        if (mc) {
+          cell.colSpan = Math.max(1, Number(mc[1]));
+          const own = parseColumnSpec(mc[2]!).columns[0];
+          if (own) cell.align = own.align;
+          text = mc[3]!.trim();
+        }
+        const mr = /^\\multirow\s*(?:\[[^\]]*\])?\s*\{\s*-?(\d+)\s*\}\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}\s*(?:\[[^\]]*\])?\s*\{([\s\S]*)\}\s*$/.exec(text);
+        if (mr) {
+          cell.rowSpan = Math.max(1, Number(mr[1]));
+          text = mr[2]!.trim();
+        }
+        while (run.columns.length < col + cell.colSpan) run.columns.push({ align: 'left' });
+        for (let r = 0; r < cell.rowSpan; r++) for (let c = 0; c < cell.colSpan; c++) if (r || c) covered.add(`${row + r}:${col + c}`);
+        const blocks: Block[] = [];
+        if (text) new Parser(text, this.out, blocks).run();
+        cell.paragraphs = blocks.map((b) => b.runs).filter((r) => r.length);
+        run.cells.push(cell);
+        col += cell.colSpan;
+      }
+    }
+    run.hrules[run.rows] = pending;
+    if (!run.columns.length) run.columns.push({ align: 'left' });
+    while (run.vrules.length < run.columns.length + 1) run.vrules.push(false);
+    run.vrules.length = run.columns.length + 1;
+    // Spans past the last row, and rule lists as long as the columns.
+    for (const c of run.cells) c.rowSpan = Math.min(c.rowSpan, run.rows - c.row);
+    run.hrules = run.hrules.map((h) => Array.from({ length: run.columns.length }, (_, i) => h?.[i] ?? 0));
+    return run;
   }
 
   /** Index of a snippet in out.graphics (the same LaTeX once). */
@@ -790,18 +908,18 @@ class Parser {
       return;
     }
     if (TABLE_ENVS.has(name)) {
-      if (name === 'tabular*' || name === 'tabularx') this.group('{');
-      this.group('[');
-      this.group('{'); // column spec
+      const width = name === 'tabular*' || name === 'tabularx' ? this.group('{') : null;
+      if (name === 'longtable') this.group('[');
+      else this.group('[');
+      const spec = this.group('{') ?? '';
       const body = this.environmentBody(name);
       this.out.tables++;
+      const table = this.table(spec, body, width);
       this.endParagraph();
-      for (const row of body.split(/\\\\(?:\[[^\]]*\])?/)) {
-        const clean = row.replace(/\\(hline|toprule|midrule|bottomrule|cline\{[^}]*\}|cmidrule(\([^)]*\))?\{[^}]*\})/g, '').trim();
-        if (!clean) continue;
-        this.inline(clean, style);
-        this.endParagraph();
-      }
+      this.stack.push({ kind: this.context()?.kind ?? 'body', style: this.context()?.style, align: 'center' });
+      this.block().runs.push(table);
+      this.endParagraph();
+      this.stack.pop();
       return;
     }
     if (name === 'uslub') {
@@ -967,4 +1085,96 @@ export function formulaSnippet(src: string, display: boolean, env?: string): str
   if (base === 'eqnarray') body = body.replace(/&\s*([=<>]|\\[lg]eq?)\s*&/g, '&$1 ');
   const inner = INNER_ENV[base];
   return inner ? `$\\displaystyle\\begin{${inner}}${body}\\end{${inner}}$` : `$\\displaystyle ${body}$`;
+}
+
+/** A width as written: 3cm, 25mm, 0.3\linewidth. */
+function dimension(w: string): { mm?: number; share?: number } | null {
+  const share = /^\s*([\d.]*)\s*\\(?:linewidth|textwidth|columnwidth|hsize)\s*$/.exec(w);
+  if (share) return { share: Math.min(1, share[1] ? Number(share[1]) : 1) };
+  const m = /^\s*([\d.]+)\s*(mm|cm|pt|in|em)\s*$/.exec(w);
+  if (!m) return null;
+  return { mm: m[2] === 'em' ? Number(m[1]) * 3.5 : toMm(Number(m[1]), m[2]!) };
+}
+
+/** The columns and vertical rules of a tabular spec (l c r p{} m{} b{} X S, |, *{n}{…}, @{} >{} <{}). */
+export function parseColumnSpec(spec: string): { columns: TableColumn[]; vrules: boolean[] } {
+  const columns: TableColumn[] = [];
+  const vrules: boolean[] = [false];
+  let i = 0;
+  let pendingAlign: BlockAlign | undefined;
+  const arg = (): string => {
+    while (spec[i] === ' ') i++;
+    if (spec[i] !== '{') return '';
+    let depth = 0;
+    const start = i + 1;
+    for (; i < spec.length; i++) {
+      if (spec[i] === '{') depth++;
+      else if (spec[i] === '}' && --depth === 0) return spec.slice(start, i++);
+    }
+    return spec.slice(start);
+  };
+  const expanded = spec.replace(/\*\s*\{\s*(\d+)\s*\}\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, (_m, n: string, s: string) => s.repeat(Math.min(50, Number(n))));
+  spec = expanded;
+  while (i < spec.length) {
+    const c = spec[i++]!;
+    const add = (col: TableColumn) => {
+      if (pendingAlign) col.align = pendingAlign;
+      pendingAlign = undefined;
+      columns.push(col);
+      vrules.push(false);
+    };
+    if (c === '|') vrules[columns.length] = true;
+    else if (c === 'l') add({ align: 'left' });
+    else if (c === 'c' || c === 'S') add({ align: 'center' });
+    else if (c === 'r') add({ align: 'right' });
+    else if (c === 'X') add({ align: 'justify', flex: true });
+    else if (c === 'p' || c === 'm' || c === 'b') {
+      const d = dimension(arg());
+      add({ align: 'justify', ...(d?.mm !== undefined ? { widthMm: d.mm } : {}), ...(d?.share !== undefined ? { widthShare: d.share } : {}) });
+    } else if (c === '>') {
+      const a = arg();
+      if (/\\centering/.test(a)) pendingAlign = 'center';
+      else if (/\\raggedleft/.test(a)) pendingAlign = 'right';
+      else if (/\\raggedright/.test(a)) pendingAlign = 'left';
+    } else if (c === '<' || c === '@' || c === '!') arg();
+  }
+  return { columns, vrules };
+}
+
+/**
+ * Splits a tabular body into rows (at \\) or a row into cells (at &), not inside braces,
+ * nested environments or math.
+ */
+function splitTop(s: string, what: 'row' | 'cell'): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let env = 0;
+  let math = false;
+  let start = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') {
+      const next = s[i + 1];
+      if (next === '\\' && what === 'row' && depth === 0 && env === 0 && !math) {
+        parts.push(s.slice(start, i));
+        start = i + 2;
+        i++;
+        continue;
+      }
+      const word = /^[a-zA-Z]+/.exec(s.slice(i + 1, i + 12))?.[0] ?? '';
+      if (word === 'begin') env++;
+      else if (word === 'end') env = Math.max(0, env - 1);
+      i += word ? word.length : 1;
+      continue;
+    }
+    if (c === '{') depth++;
+    else if (c === '}') depth = Math.max(0, depth - 1);
+    else if (c === '$') math = !math;
+    else if (c === '&' && what === 'cell' && depth === 0 && env === 0 && !math) {
+      parts.push(s.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(s.slice(start));
+  return what === 'row' ? parts : parts;
 }

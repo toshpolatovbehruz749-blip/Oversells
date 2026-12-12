@@ -622,7 +622,10 @@ panel next to the code (it stays usable) with:
   margins are kept (in a facing-pages document from the master's right-hand
   page). Running heads on masters are not body text. Linked pictures (also
   inline ones in the text) and fonts (not inside an IDML) are listed at the
-  top of `main.tex`; tables keep only their text. The XML is read in Node
+  top of `main.tex`; tables become `tabular` (l/c/r from the cells'
+  alignment, `p{…}` for justified or long text, `|`, `\hline`/`\cline` or
+  booktabs rules from the cell strokes, `\multicolumn`/`\multirow` from
+  merged cells). The XML is read in Node
   with a small parser, only `.xml` parts are unpacked (≤ 100 MB).
 * **InDesign export** («⬇ InDesign» in the editor): the project as an `.idml`
   for InDesign (checked with InDesign 2026, 21.2). `main.tex` with its
@@ -649,7 +652,11 @@ panel next to the code (it stays usable) with:
   into the same `$…$`, `\begin{equation}…` or `tikzpicture`. When that
   compile fails, formulas become readable text (x², √D, ±, ∫₀¹, Greek
   letters) in the «Formula (LaTeX)» character style and drawings leave
-  `[Chizma]` (warned); tables keep their cells separated by tabs.
+  `[Chizma]` (warned). Tables (`tabular`, `tabular*`, `tabularx`,
+  `longtable`) become InDesign tables: column widths (`p{…}` as written, `X`
+  sharing the rest, others from their content), alignment, `|` and
+  `\hline`/`\cline`/booktabs rules as cell strokes, `\multicolumn` and
+  `\multirow` as merged cells, formulas inside cells as pictures.
   **InDesignʼda ochish** (the desktop app on a Mac with InDesign): one click
   opens the project in InDesign. `desktop/mac/install-app.sh` also installs a
   small windowless helper, `~/Applications/Oversells Yordamchi.app`, for

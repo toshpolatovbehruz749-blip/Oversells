@@ -28,7 +28,7 @@ kitobida formula har sahifada bor. Har formula va çizma Oversells'ning özida (
 konteynerda) alohida PDF qilib yasaladi va IDML'ga satr içidagi rasm bölib qöyiladi. Balandligi
 LaTeX'ning özi ölçagan qiymatdan olinadi, şuning uçun formula satrdan sakramaydi.
 
-**B. Haqiqiy jadvallar (3).** `tabular` jadvallari InDesign jadvaliga aylanadi: ustun
+**B. Haqiqiy jadvallar (3).** ✅ *Bajarildi (2026-12-12).* `tabular` jadvallari InDesign jadvaliga aylanadi: ustun
 kengliklari, tekislaş, çiziqlar, `\multicolumn`. Import tomonida InDesign jadvali yana
 `tabular` bölib qaytadi.
 
@@ -57,4 +57,13 @@ uçun oxirgi körinişni dasturning özida siz tekşirasiz yoki ular örnatilgan
 - InDesign bu kompyuterda yöq: tuzilma, qayta import va haqiqiy kompilyatsiya tekşirildi,
   InDesign'ning özida oçib körilmagan.
 
-Keyingi: **B bosqiç** (haqiqiy jadvallar).
+## B bosqiç natijasi
+
+- `tabular`, `tabularx`, `longtable` jadvallari InDesign'ning haqiqiy jadvali bölib ötadi:
+  ustun kengliklari, tekislaş, vertikal va gorizontal çiziqlar (booktabs qalinligi bilan),
+  birlaştirilgan kataklar (`\multicolumn`, `\multirow`), katak içidagi formulalar rasm bölib.
+- InDesign'dagi istalgan jadval Oversells'ga qaytib import qilinganda `tabular` böladi.
+  Oversells'dan çiqqan jadval aynan öşa LaTeX kodi bölib qaytadi.
+- InDesign'ning özida oçib körilmagan: tuzilma, qayta import va kompilyatsiya tekşirildi.
+
+Keyingi: **C bosqiç** (şriftlar hamma joyda).

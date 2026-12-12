@@ -63,6 +63,111 @@ export function parseXml(xml: string): XmlNode {
 
 const elements = (n: XmlNode): XmlNode[] => n.children.filter((c): c is XmlNode => typeof c !== 'string');
 /** All descendants with that local name (namespace prefixes ignored). */
+const PT_MM = 25.4 / 72;
+
+/**
+ * An InDesign table as a tabular: l/c/r from the cells' alignment (p{width} for long text),
+ * | where every cell edge on a column line has a stroke, \\\\hline or \\\\cline from the row edges,
+ * merged cells as \\\\multicolumn / \\\\multirow.
+ */
+function tableLatex(table: XmlNode, cellText: (cell: XmlNode) => string[]): { tex: string; multirow: boolean; booktabs: boolean } {
+  const columns = elements(table).filter((x) => x.name === 'Column');
+  const widths = columns.map((c) => Number(c.attrs.SingleColumnWidth) || 60);
+  const cells = elements(table)
+    .filter((x) => x.name === 'Cell')
+    .map((x) => {
+      const [col, row] = (x.attrs.Name ?? '0:0').split(':').map(Number);
+      return { x, col: col ?? 0, row: row ?? 0, colSpan: Math.max(1, Number(x.attrs.ColumnSpan) || 1), rowSpan: Math.max(1, Number(x.attrs.RowSpan) || 1), text: cellText(x) };
+    });
+  const nCols = Math.max(1, Number(table.attrs.ColumnCount) || columns.length || 1, ...cells.map((c) => c.col + c.colSpan));
+  const nRows = Math.max(Number(table.attrs.BodyRowCount ?? 0) + Number(table.attrs.HeaderRowCount ?? 0) + Number(table.attrs.FooterRowCount ?? 0), ...cells.map((c) => c.row + c.rowSpan));
+  const at = new Map<string, (typeof cells)[number]>();
+  for (const c of cells) for (let r = 0; r < c.rowSpan; r++) for (let k = 0; k < c.colSpan; k++) at.set(`${c.row + r}:${c.col + k}`, c);
+  const weight = (c: (typeof cells)[number] | undefined, side: string) => Number(c?.x.attrs[`${side}EdgeStrokeWeight`] ?? 0) || 0;
+  const justified = (c: (typeof cells)[number]) => /Justified/.test(findAll(c.x, 'ParagraphStyleRange')[0]?.attrs.Justification ?? '');
+  const alignOf = (c: (typeof cells)[number]) => {
+    const j = findAll(c.x, 'ParagraphStyleRange')[0]?.attrs.Justification ?? '';
+    return /Center/.test(j) ? 'c' : /Right/.test(j) ? 'r' : 'l';
+  };
+  // Column types: the most common alignment; long text wraps in a p{} of the InDesign width.
+  const spec: string[] = [];
+  for (let k = 0; k < nCols; k++) {
+    const own = cells.filter((c) => c.col === k && c.colSpan === 1);
+    const counts = { l: 0, c: 0, r: 0 };
+    for (const c of own) counts[alignOf(c)]++;
+    const best = (Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'l') as 'l' | 'c' | 'r';
+    const long = own.some((c) => c.text.join(' ').length > 40) || (own.length > 0 && own.filter(justified).length * 2 > own.length);
+    spec.push(long ? `p{${Math.round((widths[k] ?? 60) * PT_MM - 2)}mm}` : best);
+  }
+  // A vertical line where every cell along it has a stroke on that side.
+  const vline = (k: number) => {
+    let any = false;
+    for (let r = 0; r < nRows; r++) {
+      const w = Math.max(weight(at.get(`${r}:${k - 1}`), 'Right'), weight(at.get(`${r}:${k}`), 'Left'));
+      if (w <= 0) return false;
+      any = true;
+    }
+    return any;
+  };
+  const vr = Array.from({ length: nCols + 1 }, (_, k) => vline(k));
+  const colSpec = vr.map((v, k) => (v ? '|' : '') + (spec[k] ?? '')).join('');
+  // Heavy outer rules and a lighter middle one without vertical lines: booktabs.
+  const edge = (r: number, k: number) => {
+    const above = at.get(`${r - 1}:${k}`);
+    const below = at.get(`${r}:${k}`);
+    if (above && below && above === below) return 0;
+    return Math.max(weight(above, 'Bottom'), weight(below, 'Top'));
+  };
+  const full = (r: number) => Array.from({ length: nCols }, (_, k) => edge(r, k));
+  const booktabs = !vr.some(Boolean) && Math.min(...full(0)) >= 0.7 && Math.min(...full(nRows)) >= 0.7;
+  const hline = (r: number): string => {
+    const weights = full(r);
+    const on = weights.map((w) => w > 0);
+    if (on.every(Boolean)) return booktabs ? (r === 0 ? '\\toprule' : r === nRows ? '\\bottomrule' : '\\midrule') : '\\hline';
+    const parts: string[] = [];
+    for (let k = 0; k < nCols; k++) {
+      if (!on[k]) continue;
+      let e = k;
+      while (e + 1 < nCols && on[e + 1]) e++;
+      parts.push(booktabs ? `\\cmidrule{${k + 1}-${e + 1}}` : `\\cline{${k + 1}-${e + 1}}`);
+      k = e;
+    }
+    return parts.join(' ');
+  };
+  let multirow = false;
+  const lines: string[] = [`\\begin{tabular}{${colSpec}}`];
+  for (let r = 0; r < nRows; r++) {
+    const rule = hline(r);
+    if (rule) lines.push(rule);
+    const row: string[] = [];
+    for (let k = 0; k < nCols; ) {
+      const c = at.get(`${r}:${k}`);
+      if (!c) {
+        row.push('');
+        k++;
+        continue;
+      }
+      const span = c.col === k ? c.colSpan : 1;
+      let text = c.row === r && c.col === k ? c.text.join(spec[k]?.startsWith('p') ? ' \\newline ' : ' ') : '';
+      if (c.row === r && c.col === k && c.rowSpan > 1) {
+        multirow = true;
+        text = `\\multirow{${c.rowSpan}}{*}{${text}}`;
+      }
+      if (span > 1) {
+        const a = alignOf(c);
+        text = `\\multicolumn{${span}}{${vr[k] ? '|' : ''}${a}${vr[k + span] ? '|' : ''}}{${text}}`;
+      }
+      row.push(text);
+      k += span;
+    }
+    lines.push(`${row.join(' & ')} \\\\`);
+  }
+  const last = hline(nRows);
+  if (last) lines.push(last);
+  lines.push('\\end{tabular}');
+  return { tex: `\\begin{center}\n${lines.join('\n')}\n\\end{center}`, multirow, booktabs };
+}
+
 /** The LaTeX an Oversells export kept in a frame's Label (a formula or drawing), else null. */
 function latexOf(frame: XmlNode): string | null {
   for (const kv of findAll(frame, 'KeyValuePair')) if (kv.attrs.Key === 'oversells:latex' && kv.attrs.Value) return kv.attrs.Value;
@@ -330,7 +435,7 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
   }
 
   // Text.
-  const used = { headings: new Set<ParagraphStyle>() };
+  const used = { headings: new Set<ParagraphStyle>(), multirow: false, booktabs: false };
   let tables = 0;
   const body: string[] = [];
   const inline = (n: XmlNode): string => {
@@ -360,7 +465,11 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
           .join('\n\n');
       } else if (c.name === 'Table') {
         tables++;
-        out += '\n\n' + findAll(c, 'Cell').map((cell) => paragraphText(cell).trim()).filter(Boolean).join('\n\n') + '\n\n';
+        const t = tableLatex(c, (cell) => elements(cell).filter((x) => x.name === 'ParagraphStyleRange').map((p) => trimBreaks(inline(p).replace(/\n\n+/g, ' '))).filter(Boolean));
+        if (t.multirow) used.multirow = true;
+        if (t.booktabs) used.booktabs = true;
+        // One paragraph of its own; no blank lines inside, so it stays one.
+        out += `\n\n${t.tex}\n\n`;
       } else out += inline(c);
     }
     return out;
@@ -388,7 +497,7 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
       }
     }
   }
-  if (tables) warnings.push({ kind: 'table', count: tables });
+  void tables;
   if (!body.length) warnings.push({ kind: 'noText' });
   for (const f of fonts) warnings.push({ kind: 'font', name: f });
   for (const p of pictures) warnings.push({ kind: 'picture', name: p });
@@ -419,6 +528,8 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
     '\\usepackage{babel}',
     '\\babelprovide[import=uz-Latn, main]{uzbek}',
     '\\def\\uzbekhyphenmins{22}',
+    ...(used.multirow ? ['\\usepackage{multirow}'] : []),
+    ...(used.booktabs ? ['\\usepackage{booktabs}'] : []),
     '\\usepackage{sahifa} % Oversells sahifa dizayni (sahifa.sty)',
     '',
     '\\begin{document}',

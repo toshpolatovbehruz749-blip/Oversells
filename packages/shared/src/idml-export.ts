@@ -1,4 +1,4 @@
-import { latexToBlocks, type Block, type Run, type TextRun } from './latex-blocks.js';
+import { latexToBlocks, type Block, type Run, type TableRun, type TextRun } from './latex-blocks.js';
 import type { Align, CharacterStyle, HeaderLine, MasterPage, PageDesignSpec, ParagraphStyle, Slot } from './page-design.js';
 
 /**
@@ -16,7 +16,8 @@ import type { Align, CharacterStyle, HeaderLine, MasterPage, PageDesignSpec, Par
  * Formulas and drawings: with `graphic` (the server sets them with LaTeX, graphics-doc.ts) they
  * are inline PDF frames of one linked PDF (a page each) sitting on the baseline; without it
  * (warned) formulas are readable text in the «Formula (LaTeX)» character style and drawings
- * leave «[Chizma]». Tables keep their cells separated by tabs (warned).
+ * leave «[Chizma]». Tables (tabular, tabularx, longtable) are InDesign tables: column widths
+ * and alignment, \\hline/\\cline/booktabs and | rules, \\multicolumn and \\multirow as merged cells.
  */
 
 export interface IdmlPicture {
@@ -176,7 +177,6 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     if (parsed.drawings) warnings.push({ kind: 'drawings', count: parsed.drawings });
   }
   const textGraphics = { formula: 0, drawing: 0 };
-  if (parsed.tables) warnings.push({ kind: 'tables', count: parsed.tables });
 
   let next = 0x100;
   const uid = () => `u${(next++).toString(16)}`;
@@ -338,6 +338,7 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
         `</PDF></Rectangle>`
       );
     }
+    if (r.type === 'table') return tableXml(r);
     // A picture: an inline frame with the linked file.
     const pic = input.picture?.(r.file) ?? null;
     if (!pic) {
@@ -398,6 +399,79 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
         return NORMAL;
     }
   };
+  /** Width of a cell's content on one line, roughly (points). */
+  const naturalWidth = (paragraphs: Run[][]): number =>
+    Math.max(
+      0,
+      ...paragraphs.map((runs) =>
+        runs.reduce((w, r) => {
+          if (r.type === 'text') return w + r.text.length * base * 0.55;
+          if (r.type === 'graphic') return w + (input.graphic?.(r.index)?.width ?? r.text.length * base * 0.5);
+          if (r.type === 'picture') return w + 60;
+          return w;
+        }, 0),
+      ),
+    );
+  const INSET = 3;
+  const tableXml = (t: TableRun): string => {
+    const n = t.columns.length;
+    // Widths: p{…} columns as written, X columns share what is left of the table's width, the others their content.
+    const natural = t.columns.map((_, c) =>
+      Math.max(18, ...t.cells.filter((x) => x.col === c && x.colSpan === 1).map((x) => naturalWidth(x.paragraphs) + 2 * INSET + 2)),
+    );
+    const fixed = t.columns.map((col) => (col.widthMm !== undefined ? col.widthMm * MM + 2 * INSET : col.widthShare !== undefined ? col.widthShare * textWidth : undefined));
+    const target = t.widthMm !== undefined ? t.widthMm * MM : t.widthShare !== undefined ? t.widthShare * textWidth : undefined;
+    const widths = t.columns.map((col, c) => fixed[c] ?? (col.flex ? 0 : Math.min(natural[c]!, textWidth * 0.6)));
+    const flex = t.columns.filter((c) => c.flex).length;
+    if (flex) {
+      const left = Math.max(flex * 30, (target ?? textWidth) - widths.reduce((a, b) => a + b, 0));
+      t.columns.forEach((col, c) => {
+        if (col.flex) widths[c] = left / flex;
+      });
+    }
+    const total = widths.reduce((a, b) => a + b, 0);
+    if (total > textWidth) for (let c = 0; c < n; c++) widths[c] = (widths[c]! * textWidth) / total;
+    const self = uid();
+    const stroke = (side: string, w: number) =>
+      w > 0 ? `${side}EdgeStrokeWeight="${num(w)}" ${side}EdgeStrokeType="StrokeStyle/$ID/Solid" ${side}EdgeStrokeColor="Color/Black" ${side}EdgeStrokeTint="100"` : `${side}EdgeStrokeWeight="0"`;
+    const rowsXml = Array.from({ length: t.rows }, (_, r) => `<Row Self="${self}Row${r}" Name="${r}" SingleRowHeight="${num(base * 1.5)}" MinimumHeight="${num(base * 1.2)}" AutoGrow="true" />`).join('');
+    const colsXml = widths.map((w, c) => `<Column Self="${self}Column${c}" Name="${c}" SingleColumnWidth="${num(w)}" />`).join('');
+    // A merged cell's edge has a rule only where all its columns have one (\cline under part of it stays on the cells below).
+    const maxOf = (list: number[] | undefined, from: number, span: number) => Math.min(...Array.from({ length: span }, (_, i) => list?.[from + i] ?? 0));
+    // Column by column, as InDesign writes them.
+    const cellsXml = [...t.cells]
+      .sort((a, b) => a.col - b.col || a.row - b.row)
+      .map((cell, k) => {
+        const align = cell.align ?? t.columns[cell.col]?.align ?? 'left';
+        const top = maxOf(t.hrules[cell.row], cell.col, cell.colSpan);
+        const bottom = maxOf(t.hrules[cell.row + cell.rowSpan], cell.col, cell.colSpan);
+        const left = t.vrules[cell.col] ? 0.4 : 0;
+        const right = t.vrules[cell.col + cell.colSpan] ? 0.4 : 0;
+        const paras = cell.paragraphs.length ? cell.paragraphs : [[]];
+        const content = paras
+          .map((runs, i) => {
+            const inner = runs.map((x) => charRange(x)).join('');
+            const br = i < paras.length - 1 ? `<CharacterStyleRange AppliedCharacterStyle="${NO_CHAR}"><Br/></CharacterStyleRange>` : '';
+            return `<ParagraphStyleRange AppliedParagraphStyle="${NORMAL}" Justification="${JUSTIFICATION[align]}" FirstLineIndent="0" LeftIndent="0" SpaceBefore="0" SpaceAfter="0">${inner}${br}</ParagraphStyleRange>`;
+          })
+          .join('');
+        return (
+          `<Cell Self="${self}i${k}" Name="${cell.col}:${cell.row}" RowSpan="${cell.rowSpan}" ColumnSpan="${cell.colSpan}" AppliedCellStyle="CellStyle/$ID/[None]" AppliedCellStylePriority="0" ` +
+          `TopInset="${INSET / 2}" BottomInset="${INSET / 2}" LeftInset="${INSET}" RightInset="${INSET}" VerticalJustification="CenterAlign" ` +
+          `${stroke('Top', top)} ${stroke('Bottom', bottom)} ${stroke('Left', left)} ${stroke('Right', right)}>${content}</Cell>`
+        );
+      })
+      .join('');
+    const border = (side: string, w: number) => (w > 0 ? `${side}BorderStrokeWeight="${num(w)}" ${side}BorderStrokeType="StrokeStyle/$ID/Solid" ${side}BorderStrokeColor="Color/Black"` : `${side}BorderStrokeWeight="0"`);
+    return (
+      `<Table Self="${self}" HeaderRowCount="0" FooterRowCount="0" BodyRowCount="${t.rows}" ColumnCount="${n}" AppliedTableStyle="TableStyle/$ID/[Basic Table]" TableDirection="LeftToRightDirection" ` +
+      `${border('Top', Math.max(0, ...(t.hrules[0] ?? [])))} ${border('Bottom', Math.max(0, ...(t.hrules[t.rows] ?? [])))} ${border('Left', t.vrules[0] ? 0.4 : 0)} ${border('Right', t.vrules[n] ? 0.4 : 0)}>` +
+      rowsXml +
+      colsXml +
+      cellsXml +
+      `</Table>`
+    );
+  };
   const paragraphXml = (b: Block, last: boolean) => {
     const attrs = [`AppliedParagraphStyle="${styleOf(b)}"`];
     if (b.align && b.kind !== 'caption' && b.kind !== 'title') attrs.push(`Justification="${JUSTIFICATION[b.align]}"`);
@@ -411,7 +485,7 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
       const g = input.graphic?.(r.index);
       return !!g && (r.display || g.height + g.depth > base * 1.45);
     });
-    const props = b.runs.some((r) => r.type === 'picture') || tall ? '<Properties><Leading type="enumeration">Auto</Leading></Properties>' : '';
+    const props = b.runs.some((r) => r.type === 'picture' || r.type === 'table') || tall ? '<Properties><Leading type="enumeration">Auto</Leading></Properties>' : '';
     if (props) attrs.push(`SpaceBefore="${num(base * 0.6)}"`, `SpaceAfter="${num(base * 0.3)}"`);
     return `<ParagraphStyleRange ${attrs.join(' ')}>${props}${runs}${last ? '' : `<CharacterStyleRange AppliedCharacterStyle="${NO_CHAR}"><Br/></CharacterStyleRange>`}</ParagraphStyleRange>`;
   };
@@ -655,6 +729,7 @@ export function estimatePages(blocks: Block[], m: { lineChars: number; lines: nu
     for (const r of b.runs) {
       if (r.type === 'text') lines += r.text.length / m.lineChars;
       else if (r.type === 'picture') lines += m.lines * 0.45;
+      else if (r.type === 'table') lines += r.rows * 1.3 + 1;
       else if (r.type === 'graphic') lines += r.display ? (r.text === '[Chizma]' ? m.lines * 0.4 : 2) : 0.15;
       else if (r.type === 'footnote') lines += r.paragraphs.reduce((n, p) => n + p.runs.reduce((k, x) => k + (x.type === 'text' ? x.text.length : 0), 0), 0) / m.lineChars * 0.8 + 1;
       else lines += 1;

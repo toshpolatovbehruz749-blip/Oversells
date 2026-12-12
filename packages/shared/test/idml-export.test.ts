@@ -11,6 +11,7 @@ import {
   projectToIdml,
   snippetSizes,
   type PageDesignSpec,
+  type TableRun,
 } from '../src/index.js';
 
 const MAIN = String.raw`\documentclass[11pt,twoside]{book}
@@ -245,5 +246,82 @@ Ildizlar $x_{1,2} = \frac{-b \pm \sqrt{D}}{2a}$ va yana $x^2$, keyin $x^2$.
     expect(back.mainTex).toContain('\\begin{align*} a &= b + c \\\\ d &= e \\end{align*}');
     expect(back.mainTex).toContain('\\begin{tikzpicture} \\draw (0,0) -- (1,1); \\end{tikzpicture}');
     expect(back.warnings.find((w) => w.kind === 'picture')).toBeUndefined();
+  });
+});
+
+describe('tables as InDesign tables', () => {
+  const TEX = String.raw`\documentclass{article}
+\begin{document}
+\begin{tabular}{|l|c|r|}
+\hline
+\textbf{Ism} & Yosh & Ball \\ \hline
+Ali & 12 & 95,5 \\
+\multicolumn{2}{|c|}{Jami} & 190 \\ \cline{2-3}
+\multirow{2}{*}{Guruh} & a\&b & 1 \\
+ & c & 2 \\ \hline
+\end{tabular}
+
+\begin{tabular}{p{4cm}l}
+\toprule
+Uzun matn katagi & x \\
+\midrule
+a & $y^2$ \\
+\bottomrule
+\end{tabular}
+\end{document}
+`;
+
+  it('reads the grid, merged cells and rules of a tabular', () => {
+    const t = latexToBlocks(TEX).blocks.flatMap((b) => b.runs).filter((r) => r.type === 'table') as TableRun[];
+    expect(t).toHaveLength(2);
+    expect(t[0]!.columns.map((c) => c.align)).toEqual(['left', 'center', 'right']);
+    expect(t[0]!.rows).toBe(5);
+    expect(t[0]!.vrules).toEqual([true, true, true, true]);
+    expect(t[0]!.hrules[3]).toEqual([0, 0.4, 0.4]);
+    expect(t[0]!.cells.find((c) => c.row === 2 && c.col === 0)).toMatchObject({ colSpan: 2, align: 'center' });
+    expect(t[0]!.cells.find((c) => c.row === 3 && c.col === 0)).toMatchObject({ rowSpan: 2 });
+    // The \multirow keeps its place in the row below empty: «c» is in the second column.
+    expect(t[0]!.cells.find((c) => c.row === 4 && c.col === 0)).toBeUndefined();
+    expect(t[0]!.cells.find((c) => c.row === 4 && c.col === 1)!.paragraphs).toEqual([[{ type: 'text', text: 'c' }]]);
+    expect(t[1]!.columns[0]).toMatchObject({ align: 'justify', widthMm: 40 });
+    expect(t[1]!.hrules.map((h) => h[0])).toEqual([0.8, 0.5, 0.8]);
+  });
+
+  it('writes them as InDesign tables with merged cells, strokes and widths', () => {
+    const r = projectToIdml({ title: 'T', mainTex: TEX });
+    expect(r.warnings.find((w) => w.kind === 'tables')).toBeUndefined();
+    const story = Object.values(r.parts).find((x) => x.includes('<Table Self'))!;
+    expect(() => parseXml(story)).not.toThrow();
+    expect(story.match(/<Table Self/g)).toHaveLength(2);
+    expect(story).toContain('BodyRowCount="5" ColumnCount="3"');
+    expect(story).toMatch(/<Cell [^>]*Name="0:2" RowSpan="1" ColumnSpan="2"/);
+    expect(story).toMatch(/<Cell [^>]*Name="0:3" RowSpan="2" ColumnSpan="1"/);
+    // Covered places have no cell: 3 × 5 − 1 − 1.
+    expect(story.slice(0, story.indexOf('</Table>')).match(/<Cell /g)).toHaveLength(13);
+    // p{4cm}: 40 mm and the insets.
+    expect(story).toContain('SingleColumnWidth="119.386"');
+    expect(story).toContain('TopEdgeStrokeWeight="0.8"');
+  });
+
+  it('comes back from InDesign as the same tabular', () => {
+    const tex = idmlToLatex(projectToIdml({ title: 'T', mainTex: TEX }).parts, 'T').mainTex;
+    expect(tex).toContain(
+      [
+        '\\begin{tabular}{|l|c|r|}',
+        '\\hline',
+        '\\textbf{Ism} & Yosh & Ball \\\\',
+        '\\hline',
+        'Ali & 12 & 95,5 \\\\',
+        '\\multicolumn{2}{|c|}{Jami} & 190 \\\\',
+        '\\cline{2-3}',
+        '\\multirow{2}{*}{Guruh} & a\\&b & 1 \\\\',
+        ' & c & 2 \\\\',
+        '\\hline',
+        '\\end{tabular}',
+      ].join('\n'),
+    );
+    expect(tex).toContain('\\begin{tabular}{p{40mm}l}\n\\toprule');
+    expect(tex).toContain('\\usepackage{multirow}');
+    expect(tex).toContain('\\usepackage{booktabs}');
   });
 });
