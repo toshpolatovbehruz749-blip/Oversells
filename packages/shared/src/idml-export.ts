@@ -157,6 +157,8 @@ const fontFamily = (font: string) => (/\.(otf|ttf)$/i.test(font) ? font.replace(
 interface StyleOut {
   self: string;
   name: string;
+  /** The style group («Matn», «Jadvallar» …) it is listed in; none for the headings. */
+  group?: string;
   attrs: Record<string, string | number | boolean | undefined>;
   props: string[];
 }
@@ -231,9 +233,12 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
   const byId = new Map<string, string>();
   const designStyles = design?.paragraphStyles ?? [];
   // Design styles that are not headings, named as in the design.
+  const grouped = (group: string | undefined, name: string) => `ParagraphStyle/${group ? `${refName(group)}%3a` : ''}${refName(name)}`;
+  const designNames = new Map<string, string>();
   for (const s of designStyles.filter((x) => !x.heading)) {
     const name = uniqueName(s.name);
-    byId.set(s.id, `ParagraphStyle/${refName(name)}`);
+    designNames.set(s.id, name);
+    byId.set(s.id, grouped('Matn', name));
   }
   const headingStyle = (level: 1 | 2 | 3) => designStyles.find((s) => s.heading === level);
   const headingNames = (['Sarlavha 1', 'Sarlavha 2', 'Sarlavha 3'] as const).map((n) => uniqueName(n));
@@ -242,7 +247,7 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     const parent = s.basedOn ? byId.get(s.basedOn) : undefined;
     props.unshift(`<BasedOn type="object">${parent ?? NORMAL}</BasedOn>`);
     if (s.parSkip !== undefined && s.spaceAfter === undefined) attrs.SpaceAfter = num(s.parSkip);
-    pStyles.push({ self: byId.get(s.id)!, name: byId.get(s.id)!.slice('ParagraphStyle/'.length), attrs, props });
+    pStyles.push({ self: byId.get(s.id)!, name: refName(designNames.get(s.id)!), group: 'Matn', attrs, props });
   }
   const headingDefaults: Partial<ParagraphStyle>[] = [
     { size: base * 1.8, bold: true, spaceBefore: base * 2, spaceAfter: base * 1.5, keepWithNext: true, align: 'left', hyphenate: false },
@@ -263,12 +268,12 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     if (own) byId.set(own.id, self);
     pStyles.push({ self, name: refName(headingNames[level - 1]!), attrs, props });
   }
-  const extra = (n: string, p: Partial<ParagraphStyle>, more: StyleOut['attrs'] = {}, moreProps: string[] = []) => {
+  const extra = (n: string, p: Partial<ParagraphStyle>, more: StyleOut['attrs'] = {}, moreProps: string[] = [], group = 'Matn') => {
     const name = uniqueName(n);
     const { attrs, props } = paragraphAttrs(p);
     props.unshift(`<BasedOn type="object">${NORMAL}</BasedOn>`, ...moreProps);
-    const self = `ParagraphStyle/${refName(name)}`;
-    pStyles.push({ self, name: refName(name), attrs: { ...attrs, ...more }, props });
+    const self = grouped(group, name);
+    pStyles.push({ self, name: refName(name), group, attrs: { ...attrs, ...more }, props });
     return self;
   };
   const tab = base * 1.8;
@@ -289,6 +294,8 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
       head ? 'Bob bezagi (sarlavha ostida)' : 'Bob bezagi (bob oxirida)',
       { align: 'center', indent: 0, hyphenate: false, spaceBefore: head ? 4 : base, spaceAfter: head ? base : base },
       { ...rule, ...(head ? { KeepWithPrevious: true } : {}) },
+      [],
+      'Bezaklar',
     );
   };
   const ORNAMENT_TEXT: Record<Ornament, string> = { stars: '*\u2003*\u2003*', rule: '', fleuron: '\u2767' };
@@ -296,10 +303,28 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
   const endOrnament = design?.chapterEndOrnament;
   const HEAD_ORN = headOrnament ? ornamentStyle(headOrnament, true) : null;
   const END_ORN = endOrnament ? ornamentStyle(endOrnament, false) : null;
-  const CAPTION = extra('Rasm osti yozuvi', { size: base * 0.9, italic: true, align: 'center', indent: 0, spaceAfter: base * 0.8 });
+  const CAPTION = extra('Rasm osti yozuvi', { size: base * 0.9, italic: true, align: 'center', indent: 0, spaceAfter: base * 0.8 }, {}, [], 'Izohlar');
   const TITLE = extra('Kitob nomi', { size: base * 2.2, bold: true, align: 'center', indent: 0, spaceAfter: base });
-  const FOOTNOTE = extra('Izoh', { size: base * 0.8, leading: base * 0.95, indent: 0 });
-  const RUNNING = extra('Sahifa yozuvi', { size: base * 0.85, indent: 0, align: 'left', hyphenate: false }, {}, []);
+  const FOOTNOTE = extra('Izoh', { size: base * 0.8, leading: base * 0.95, indent: 0 }, {}, [], 'Izohlar');
+  const RUNNING = extra('Sahifa yozuvi', { size: base * 0.85, indent: 0, align: 'left', hyphenate: false }, {}, [], 'Sahifa');
+  // Text in table cells (the cell styles apply them): no indent or spacing, not hyphenated.
+  const cellText = { indent: 0, leftIndent: 0, spaceBefore: 0, spaceAfter: 0, hyphenate: false, align: 'left' as const };
+  const TABLE_TEXT = extra('Jadval matni', cellText, {}, [], 'Jadvallar');
+  const TABLE_HEAD = extra('Jadval sarlavhasi', { ...cellText, bold: true }, {}, [], 'Jadvallar');
+  // Table of contents (Layout → Table of Contents → «Mundarija»): titles of levels 1–3, a dotted
+  // leader to the page number at the right edge of the column.
+  const column = W - (pg.inner + pg.outer) * MM;
+  const tocTab = `<TabList type="list"><ListItem type="record"><Alignment type="enumeration">RightAlign</Alignment><AlignmentCharacter type="string">.</AlignmentCharacter><Leader type="string">. </Leader><Position type="unit">${num(column)}</Position></ListItem></TabList>`;
+  const TOC_TITLE = extra('Mundarija sarlavhasi', { size: base * 1.4, bold: true, indent: 0, align: 'left', hyphenate: false, spaceAfter: base * 1.2 }, {}, [], 'Mundarija');
+  const TOC = ([1, 2, 3] as const).map((level) =>
+    extra(
+      `Mundarija ${level}`,
+      { indent: 0, leftIndent: (level - 1) * 5, align: 'left', hyphenate: false, bold: level === 1, spaceBefore: level === 1 ? base * 0.6 : 0 },
+      { RightIndent: num(8 * MM), LastLineIndent: num(-8 * MM) },
+      [tocTab],
+      'Mundarija',
+    ),
+  );
 
   // --- character styles ---
   const cStyles: StyleOut[] = [];
@@ -316,6 +341,11 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
   const FORMULA = 'CharacterStyle/Formula (LaTeX)';
   cStyles.push({ self: FORMULA, name: 'Formula (LaTeX)', attrs: { FontStyle: 'Italic', FillColor: colour('1F4E79') }, props: [] });
   const NO_CHAR = 'CharacterStyle/$ID/[No character style]';
+  const OBJ_FORMULA = 'ObjectStyle/Formula';
+  const OBJ_PICTURE = 'ObjectStyle/Rasm';
+  const CELL_BODY = 'CellStyle/Oddiy katak';
+  const CELL_HEAD = 'CellStyle/Sarlavha katagi';
+  const TABLE_STYLE = 'TableStyle/Oversells jadval';
 
   // --- the story ---
   const stories: Array<{ self: string; xml: string }> = [];
@@ -351,7 +381,7 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
       // An inline formula goes down by its depth so its baseline is the text's (InDesign: positive Y offset is up).
       const offset = !r.display && g.depth > 0.05 ? ` AnchorYoffset="${num(-g.depth)}"` : '';
       return (
-        `<Rectangle Self="${rect}" ContentType="GraphicType" StrokeWeight="0" FillColor="Swatch/None" StrokeColor="Swatch/None" ItemTransform="1 0 0 1 0 0">` +
+        `<Rectangle Self="${rect}" ContentType="GraphicType" AppliedObjectStyle="${OBJ_FORMULA}" StrokeWeight="0" FillColor="Swatch/None" StrokeColor="Swatch/None" ItemTransform="1 0 0 1 0 0">` +
         `<Properties><Label><KeyValuePair Key="${IDML_LATEX_LABEL}" Value="${attr(r.source)}" /></Label>` +
         `<PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>` +
         pathPoints(0, 0, w, h) +
@@ -386,7 +416,7 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     const link = uid();
     const format = pic.format === 'png' ? '$ID/Portable Network Graphics (PNG)' : pic.format === 'jpeg' ? '$ID/JPEG' : '$ID/Adobe Portable Document Format (PDF)';
     return (
-      `<Rectangle Self="${rect}" ContentType="GraphicType" StrokeWeight="0" ItemTransform="1 0 0 1 0 0">` +
+      `<Rectangle Self="${rect}" ContentType="GraphicType" AppliedObjectStyle="${OBJ_PICTURE}" StrokeWeight="0" ItemTransform="1 0 0 1 0 0">` +
       `<Properties><PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>` +
       pathPoints(0, 0, w, h) +
       `</PathPointArray></GeometryPathType></PathGeometry></Properties>` +
@@ -459,6 +489,7 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     const total = widths.reduce((a, b) => a + b, 0);
     if (total > textWidth) for (let c = 0; c < n; c++) widths[c] = (widths[c]! * textWidth) / total;
     const self = uid();
+    const head = headerRows(t);
     const stroke = (side: string, w: number) =>
       w > 0 ? `${side}EdgeStrokeWeight="${num(w)}" ${side}EdgeStrokeType="StrokeStyle/$ID/Solid" ${side}EdgeStrokeColor="Color/Black" ${side}EdgeStrokeTint="100"` : `${side}EdgeStrokeWeight="0"`;
     const rowsXml = Array.from({ length: t.rows }, (_, r) => `<Row Self="${self}Row${r}" Name="${r}" SingleRowHeight="${num(base * 1.5)}" MinimumHeight="${num(base * 1.2)}" AutoGrow="true" />`).join('');
@@ -479,19 +510,19 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
           .map((runs, i) => {
             const inner = runs.map((x) => charRange(x)).join('');
             const br = i < paras.length - 1 ? `<CharacterStyleRange AppliedCharacterStyle="${NO_CHAR}"><Br/></CharacterStyleRange>` : '';
-            return `<ParagraphStyleRange AppliedParagraphStyle="${NORMAL}" Justification="${JUSTIFICATION[align]}" FirstLineIndent="0" LeftIndent="0" SpaceBefore="0" SpaceAfter="0">${inner}${br}</ParagraphStyleRange>`;
+            const style = cell.row < head ? TABLE_HEAD : TABLE_TEXT;
+            return `<ParagraphStyleRange AppliedParagraphStyle="${style}"${align === 'left' ? '' : ` Justification="${JUSTIFICATION[align]}"`}>${inner}${br}</ParagraphStyleRange>`;
           })
           .join('');
         return (
-          `<Cell Self="${self}i${k}" Name="${cell.col}:${cell.row}" RowSpan="${cell.rowSpan}" ColumnSpan="${cell.colSpan}" AppliedCellStyle="CellStyle/$ID/[None]" AppliedCellStylePriority="0" ` +
-          `TopInset="${INSET / 2}" BottomInset="${INSET / 2}" LeftInset="${INSET}" RightInset="${INSET}" VerticalJustification="CenterAlign" ` +
+          `<Cell Self="${self}i${k}" Name="${cell.col}:${cell.row}" RowSpan="${cell.rowSpan}" ColumnSpan="${cell.colSpan}" AppliedCellStyle="${cell.row < head ? CELL_HEAD : CELL_BODY}" AppliedCellStylePriority="0" ` +
           `${stroke('Top', top)} ${stroke('Bottom', bottom)} ${stroke('Left', left)} ${stroke('Right', right)}>${content}</Cell>`
         );
       })
       .join('');
     const border = (side: string, w: number) => (w > 0 ? `${side}BorderStrokeWeight="${num(w)}" ${side}BorderStrokeType="StrokeStyle/$ID/Solid" ${side}BorderStrokeColor="Color/Black"` : `${side}BorderStrokeWeight="0"`);
     return (
-      `<Table Self="${self}" HeaderRowCount="0" FooterRowCount="0" BodyRowCount="${t.rows}" ColumnCount="${n}" AppliedTableStyle="TableStyle/$ID/[Basic Table]" TableDirection="LeftToRightDirection" ` +
+      `<Table Self="${self}" HeaderRowCount="${head}" FooterRowCount="0" BodyRowCount="${t.rows - head}" ColumnCount="${n}" AppliedTableStyle="${TABLE_STYLE}" TableDirection="LeftToRightDirection" ` +
       `${border('Top', Math.max(0, ...(t.hrules[0] ?? [])))} ${border('Bottom', Math.max(0, ...(t.hrules[t.rows] ?? [])))} ${border('Left', t.vrules[0] ? 0.4 : 0)} ${border('Right', t.vrules[n] ? 0.4 : 0)}>` +
       rowsXml +
       colsXml +
@@ -720,11 +751,30 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     `<ParagraphStyle Self="${NORMAL}" Name="$ID/NormalParagraphStyle" ${Object.entries(normalAttrs.attrs)
       .map(([k, v]) => `${k}="${esc(String(v))}"`)
       .join(' ')} FillColor="Color/Black"><Properties><AppliedFont type="string">${esc(mainFont)}</AppliedFont>${normalAttrs.props.join('')}<AppliedLanguage type="object">Language/$ID/[No Language]</AppliedLanguage></Properties></ParagraphStyle>\n` +
-    pStyles.map((s) => styleXml('Paragraph', s)).join('\n') +
+    // The headings first, then the other styles in folders.
+    pStyles.filter((s) => !s.group).map((s) => styleXml('Paragraph', s)).join('\n') +
+    STYLE_GROUPS.map((g) => {
+      const list = pStyles.filter((s) => s.group === g);
+      return list.length ? `\n<ParagraphStyleGroup Self="ParagraphStyleGroup/${refName(g)}" Name="${esc(g)}">\n${list.map((s) => styleXml('Paragraph', s)).join('\n')}\n</ParagraphStyleGroup>` : '';
+    }).join('') +
     `\n</RootParagraphStyleGroup>\n` +
-    `<RootCellStyleGroup Self="ucells"><CellStyle Self="CellStyle/$ID/[None]" Name="$ID/[None]" /></RootCellStyleGroup>\n` +
-    `<RootTableStyleGroup Self="utables"><TableStyle Self="TableStyle/$ID/[No table style]" Name="$ID/[No table style]" /><TableStyle Self="TableStyle/$ID/[Basic Table]" Name="$ID/[Basic Table]" /></RootTableStyleGroup>\n` +
-    `<RootObjectStyleGroup Self="uobjects"><ObjectStyle Self="ObjectStyle/$ID/[None]" Name="$ID/[None]" /><ObjectStyle Self="ObjectStyle/$ID/[Normal Graphics Frame]" Name="$ID/[Normal Graphics Frame]" /><ObjectStyle Self="ObjectStyle/$ID/[Normal Text Frame]" Name="$ID/[Normal Text Frame]" /></RootObjectStyleGroup>\n` +
+    `<TOCStyle Self="TOCStyle/Mundarija" Name="Mundarija" Title="Mundarija" TitleStyle="${TOC_TITLE}" RunIn="false" IncludeHidden="false" IncludeBookDocuments="false" CreatePDFBookmarks="true" SetStoryDirection="Horizontal" NumberedParagraphs="IncludeFullParagraph">` +
+    headingNames
+      .map((h, i) => `<TOCStyleEntry Name="${esc(h)}" FormatStyle="${TOC[i]}" Level="${i + 1}" PageNumberPosition="AfterEntry" PageNumberStyle="${NO_CHAR}" Separator="^t" SeparatorStyle="${NO_CHAR}" SortAlphabetical="false" />`)
+      .join('') +
+    `</TOCStyle>\n` +
+    `<RootCellStyleGroup Self="ucells"><CellStyle Self="CellStyle/$ID/[None]" Name="$ID/[None]" />` +
+    `<CellStyle Self="${CELL_BODY}" Name="Oddiy katak" AppliedParagraphStyle="${TABLE_TEXT}" TopInset="${INSET / 2}" BottomInset="${INSET / 2}" LeftInset="${INSET}" RightInset="${INSET}" VerticalJustification="CenterAlign" />` +
+    `<CellStyle Self="${CELL_HEAD}" Name="Sarlavha katagi" AppliedParagraphStyle="${TABLE_HEAD}" TopInset="${INSET / 2}" BottomInset="${INSET / 2}" LeftInset="${INSET}" RightInset="${INSET}" VerticalJustification="CenterAlign" FillColor="Color/Black" FillTint="8" />` +
+    `</RootCellStyleGroup>\n` +
+    `<RootTableStyleGroup Self="utables"><TableStyle Self="TableStyle/$ID/[No table style]" Name="$ID/[No table style]" /><TableStyle Self="TableStyle/$ID/[Basic Table]" Name="$ID/[Basic Table]" />` +
+    `<TableStyle Self="${TABLE_STYLE}" Name="Oversells jadval" HeaderRegionCellStyle="${CELL_HEAD}" BodyRegionCellStyle="${CELL_BODY}" SpaceBefore="${num(base * 0.5)}" SpaceAfter="${num(base * 0.5)}" />` +
+    `</RootTableStyleGroup>\n` +
+    `<RootObjectStyleGroup Self="uobjects"><ObjectStyle Self="ObjectStyle/$ID/[None]" Name="$ID/[None]" /><ObjectStyle Self="ObjectStyle/$ID/[Normal Graphics Frame]" Name="$ID/[Normal Graphics Frame]" /><ObjectStyle Self="ObjectStyle/$ID/[Normal Text Frame]" Name="$ID/[Normal Text Frame]" />` +
+    // Formulas: in the line, no fill or stroke. Pictures: no stroke, the picture fitted to its frame.
+    `<ObjectStyle Self="${OBJ_FORMULA}" Name="Formula" EnableFill="true" EnableStroke="true" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0" />` +
+    `<ObjectStyle Self="${OBJ_PICTURE}" Name="Rasm" EnableFill="true" EnableStroke="true" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0" />` +
+    `</RootObjectStyleGroup>\n` +
     `</idPkg:Styles>\n`;
 
   const graphic =
@@ -822,6 +872,24 @@ function footOnly(): MasterPage['odd'] {
 }
 
 /** A story; `optical` (points, the body size) hangs punctuation and letters at the margins (microtype). */
+/** Style folders in InDesign's Paragraph Styles panel, in this order (the headings stay at the top). */
+const STYLE_GROUPS = ['Matn', 'Izohlar', 'Jadvallar', 'Mundarija', 'Bezaklar', 'Sahifa'];
+
+/**
+ * Header rows of a table: those above a booktabs \midrule right under a \toprule'd top (one to
+ * three rows, no merged cell crossing it). They repeat on every page a table breaks over.
+ */
+function headerRows(t: TableRun): number {
+  if (!(t.hrules[0] ?? []).some((w) => w >= 0.8)) return 0;
+  for (let k = 1; k <= Math.min(3, t.rows - 1); k++) {
+    const w = t.hrules[k] ?? [];
+    if (!w.some((x) => x > 0)) continue;
+    if (!w.some((x) => x === 0.5) || t.cells.some((c) => c.row < k && c.row + c.rowSpan > k)) return 0;
+    return k;
+  }
+  return 0;
+}
+
 function storyXml(self: string, body: string, optical: number | null = null): string {
   return (
     `${HEAD}\n<idPkg:Story ${PKG} DOMVersion="${DOM}">\n` +

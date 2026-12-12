@@ -193,7 +193,7 @@ describe('typography and ornaments in InDesign', () => {
 
   it('puts the chapter ornaments where sahifa.sty puts them', () => {
     const story = mainStory();
-    const order = [...story.matchAll(/AppliedParagraphStyle="ParagraphStyle\/(Sarlavha 1|Bob bezagi [^"]+)"/g)].map((m) => m[1]);
+    const order = [...story.matchAll(/AppliedParagraphStyle="ParagraphStyle\/(?:Bezaklar%3a)?(Sarlavha 1|Bob bezagi [^"]+)"/g)].map((m) => m[1]);
     expect(order).toEqual([
       'Sarlavha 1',
       'Bob bezagi (sarlavha ostida)',
@@ -223,6 +223,52 @@ describe('typography and ornaments in InDesign', () => {
     expect(rule).toContain('RuleAbove="true"');
     // Column 145 − 18 − 14 = 113 mm; (113 − 30) / 2 = 41.5 mm = 117.64 pt each side.
     expect(rule).toMatch(/RuleAboveLeftIndent="117\.6\d*"/);
+  });
+});
+
+describe('the style kit in InDesign', () => {
+  const r = projectToIdml({ title: 'Ona yurt', mainTex: MAIN, readFile: read, design: design(), pages: 12 });
+  const styles = r.parts['Resources/Styles.xml']!;
+
+  it('keeps the headings on top and the other styles in folders', () => {
+    expect(() => parseXml(styles)).not.toThrow();
+    const groups = [...styles.matchAll(/<ParagraphStyleGroup Self="[^"]+" Name="([^"]+)">/g)].map((m) => m[1]);
+    // The headings come before the first folder.
+    expect(styles.indexOf('Name="Sarlavha 1"')).toBeLessThan(styles.indexOf('<ParagraphStyleGroup'));
+    expect(groups).toEqual(['Matn', 'Izohlar', 'Jadvallar', 'Mundarija', 'Sahifa']);
+    expect(styles).toContain('Self="ParagraphStyle/Matn%3aIqtibos" Name="Iqtibos"');
+    expect(styles).toContain('Self="ParagraphStyle/Sarlavha 1" Name="Sarlavha 1"');
+    // Every style a story uses is defined.
+    const defined = new Set([...styles.matchAll(/<ParagraphStyle Self="([^"]+)"/g)].map((m) => m[1]));
+    for (const x of Object.values(r.parts)) for (const m of x.matchAll(/AppliedParagraphStyle="([^"]+)"/g)) expect(defined.has(m[1]), m[1]).toBe(true);
+  });
+
+  it('has a table of contents style for the three heading levels', () => {
+    expect(styles).toMatch(/<TOCStyle Self="TOCStyle\/Mundarija"[^>]*Title="Mundarija" TitleStyle="ParagraphStyle\/Mundarija%3aMundarija sarlavhasi"/);
+    expect([...styles.matchAll(/<TOCStyleEntry Name="([^"]+)" FormatStyle="([^"]+)" Level="(\d)"/g)].map((m) => [m[1], m[2], m[3]])).toEqual([
+      ['Sarlavha 1', 'ParagraphStyle/Mundarija%3aMundarija 1', '1'],
+      ['Sarlavha 2', 'ParagraphStyle/Mundarija%3aMundarija 2', '2'],
+      ['Sarlavha 3', 'ParagraphStyle/Mundarija%3aMundarija 3', '3'],
+    ]);
+    // A dotted leader to a right tab at the column's edge: 145 − 18 − 14 = 113 mm.
+    expect(styles).toMatch(/Name="Mundarija 1"[\s\S]*?<Leader type="string">\. <\/Leader><Position type="unit">320\.3\d*<\/Position>/);
+  });
+
+  it('gives pictures and formulas their object styles', () => {
+    expect(styles).toContain('<ObjectStyle Self="ObjectStyle/Formula" Name="Formula"');
+    const picture = (p: string) => (p === 'rasmlar/daryo.png' ? { uri: 'file:Links/daryo.png', widthPx: 1200, heightPx: 800, ppi: 300, format: 'png' as const } : null);
+    const withPic = projectToIdml({ title: 'Ona yurt', mainTex: MAIN, readFile: read, design: design(), pages: 12, picture });
+    expect(Object.values(withPic.parts).join('')).toMatch(/<Rectangle [^>]*AppliedObjectStyle="ObjectStyle\/Rasm"/);
+  });
+
+  it('leaves its own table, contents and running head styles out of an import', () => {
+    const back = idmlToLatex(r.parts, 'Ona yurt');
+    const names = back.design.paragraphStyles.map((s) => s.name);
+    expect(names).toContain('Iqtibos');
+    for (const own of ['Jadval matni', 'Mundarija 1', 'Mundarija sarlavhasi', 'Sahifa yozuvi', 'Izoh', 'Roʻyxat', 'Kitob nomi']) expect(names).not.toContain(own);
+    // Exported and imported again: no «Izoh 2».
+    const again = idmlToLatex(projectToIdml({ title: 'Ona yurt', mainTex: back.mainTex, design: back.design, pages: 12 }).parts, 'Ona yurt');
+    expect(again.design.paragraphStyles.map((s) => s.name).sort()).toEqual(names.sort());
   });
 });
 
@@ -377,6 +423,23 @@ a & $y^2$ \\
     // p{4cm}: 40 mm and the insets.
     expect(story).toContain('SingleColumnWidth="119.386"');
     expect(story).toContain('TopEdgeStrokeWeight="0.8"');
+  });
+
+  it('styles them: a booktabs head row repeats with its own cell style', () => {
+    const r = projectToIdml({ title: 'T', mainTex: TEX });
+    const story = Object.values(r.parts).find((x) => x.includes('<Table Self'))!;
+    const [first, second] = story.split('</Table>');
+    // \hline tables have no head row (every row has the same rule).
+    expect(first).toContain('HeaderRowCount="0" FooterRowCount="0" BodyRowCount="5"');
+    expect(first).not.toContain('Sarlavha katagi');
+    expect(second).toContain('HeaderRowCount="1" FooterRowCount="0" BodyRowCount="1"');
+    expect(second).toMatch(/<Cell [^>]*Name="0:0"[^>]*AppliedCellStyle="CellStyle\/Sarlavha katagi"/);
+    expect(second).toMatch(/<Cell [^>]*Name="0:1"[^>]*AppliedCellStyle="CellStyle\/Oddiy katak"/);
+    expect(story).toContain('AppliedTableStyle="TableStyle/Oversells jadval"');
+    expect(story).toContain('AppliedParagraphStyle="ParagraphStyle/Jadvallar%3aJadval sarlavhasi"');
+    const styles = r.parts['Resources/Styles.xml']!;
+    expect(styles).toContain('HeaderRegionCellStyle="CellStyle/Sarlavha katagi" BodyRegionCellStyle="CellStyle/Oddiy katak"');
+    expect(styles).toMatch(/<CellStyle Self="CellStyle\/Sarlavha katagi"[^>]*AppliedParagraphStyle="ParagraphStyle\/Jadvallar%3aJadval sarlavhasi"[^>]*FillTint="8"/);
   });
 
   it('comes back from InDesign as the same tabular', () => {

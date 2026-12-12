@@ -677,6 +677,18 @@ panel next to the code (it stays usable) with:
   ornaments become paragraphs in «Bob bezagi (sarlavha ostida)» and «Bob
   bezagi (bob oxirida)» where `sahifa.sty` puts them (the rule as a 30 mm
   paragraph rule); the IDML import reads them back as the design's settings.
+  The document comes with a style kit: the headings on top of the Paragraph
+  Styles panel and the rest in folders (Matn, Izohlar, Jadvallar, Mundarija,
+  Bezaklar, Sahifa); tables in the «Oversells jadval» table style with the
+  «Oddiy katak» and «Sarlavha katagi» cell styles (text in «Jadval matni» /
+  «Jadval sarlavhasi»), the rows above a booktabs `\midrule` under a
+  `\toprule` as header rows (bold on an 8 % tint, repeated on every page the
+  table breaks over), the LaTeX rules kept as cell strokes; «Formula» and
+  «Rasm» object styles on their frames; a «Mundarija» table of contents style
+  (Layout → Table of Contents) for the three heading levels with a dotted
+  leader to the page number. The import leaves these styles, and the ones
+  every export adds (lists, quotes, captions, footnotes, the title), out of
+  the design, so exporting again does not pile up «Izoh 2».
   **InDesignʼda ochish** (the desktop app on a Mac with InDesign): one click
   opens the project in InDesign. `desktop/mac/install-app.sh` also installs a
   small windowless helper, `~/Applications/Oversells Yordamchi.app`, for

@@ -341,6 +341,11 @@ export function idmlToLatex(parts: Record<string, string>, title: string, opts: 
     const ref = s.attrs.Self;
     if (!ref || isNone(ref)) continue;
     const name = s.attrs.Name ? styleName(s.attrs.Name) : styleName(ref);
+    // Oversells' own styles for tables, the table of contents and running heads: not the book's.
+    if (/^ParagraphStyle\/(Jadvallar|Mundarija|Sahifa)%3a/.test(ref)) continue;
+    // …and the ones every export adds (lists, quotes, captions, footnotes, the title): imported they
+    // came back as «Izoh 2», «Roʻyxat 2» on the next export.
+    if (/^(Roʻyxat|Iqtibos \(quote\)|Kitob nomi|Rasm osti yozuvi|Izoh|Sahifa yozuvi)( \d+)?$/.test(name.trim())) continue;
     if (/^Bob bezagi \((sarlavha ostida|bob oxirida)\)$/.test(name.trim())) {
       ornamentRefs.set(ref, name.includes('oxirida') ? 'end' : 'head');
       continue;

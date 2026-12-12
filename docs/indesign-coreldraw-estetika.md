@@ -34,7 +34,7 @@ Maqsad: Oversells bergan InDesign va CorelDRAW fayllari oçilganda dizayner uçu
   yöq, tekşirilmagan til yozuvi faylni oçişni buzişi mumkin. Dizayner «Normal» uslubida tilni
   bir marta tanlaydi (lotin uçun Turkish, kirill uçun Russian).
 
-**F. Uslublar to'plami (InDesign).**
+**F. Uslublar to'plami (InDesign).** ✅ *Bajarildi (2026-12-13).*
 - Jadval uslubi «Oversells jadval»: sarlavha qatori (qalin, och fon), toq/juft qatorlar uçun
   juda och fon (ixtiyoriy), booktabs çiziqlari uslubda.
 - Katak uslublari: «Sarlavha katagi», «Oddiy katak».
@@ -42,7 +42,13 @@ Maqsad: Oversells bergan InDesign va CorelDRAW fayllari oçilganda dizayner uçu
   «Rasm izohi».
 - Mundarija uslubi (TOC style): bob va bölim darajalari, nuqtali yöl bilan bet raqamigaça.
   InDesign'da Layout → Table of Contents bilan bir bosişda chiqadi.
-- Barça uslublar papkalarda: «Sarlavhalar», «Matn», «Jadvallar», «Izohlar».
+- Barça uslublar papkalarda: «Matn», «Izohlar», «Jadvallar», «Mundarija», «Bezaklar», «Sahifa»
+  (sarlavhalar eng tepada, papkasiz).
+- Natija: hammasi qilindi. Sarlavha qatori faqat booktabs jadvallarida aniqlanadi (\toprule …
+  \midrule); \hline jadvallarida har qatorda bir xil çiziq, sarlavhani taxmin qilmaymiz.
+  Toq/juft qator foni qöşilmadi (LaTeX jadvalidan farq qiladi, kerak bölsa InDesign'da jadval
+  uslubida bir bosişda yoqiladi). Qayta import qilganda «Izoh 2» kabi takror uslublar endi
+  yiğilmaydi.
 
 **G. Ranglar va bosma.**
 - Barça ranglar InDesign'da CMYK nusxasi bilan ham (namunalar paneli toza va tartibli).
