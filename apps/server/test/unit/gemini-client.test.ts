@@ -1,7 +1,9 @@
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
+import { FallbackAiClient, type AiClient } from '../../src/ai/ai-client.js';
 import { GeminiAiClient } from '../../src/ai/gemini-client.js';
+import { AppError } from '../../src/errors.js';
 import { createTestContext, type TestContext } from '../helpers/context.js';
 import { FakeRunner } from '../helpers/fake-runner.js';
 
@@ -128,5 +130,31 @@ describe('AI_PROVIDER=gemini', () => {
     close = api.close;
     ctx = await createTestContext(new FakeRunner(), { AI_ENABLED: 'true', AI_PROVIDER: 'gemini', GEMINI_API_KEY: 'k', GEMINI_BASE_URL: api.url });
     expect((await ctx.api.inject('/api/ai/status')).json().status.enabled).toBe(true);
+  });
+});
+
+describe('FallbackAiClient', () => {
+  const req = { system: 'S', prompt: 'P', schema };
+  const ok = (name: string): AiClient => ({ complete: async () => ({ data: { from: name }, inputTokens: 1, outputTokens: 1 }) });
+  const failing = (code: string, status = 503): AiClient => ({
+    complete: async () => {
+      throw new AppError(status, code, code);
+    },
+  });
+
+  it('asks the backup (Claude) only when the main provider is busy or not answering', async () => {
+    const seen: unknown[] = [];
+    expect((await new FallbackAiClient(ok('gemini'), ok('claude')).complete(req)).data).toEqual({ from: 'gemini' });
+    expect((await new FallbackAiClient(failing('ai_busy'), ok('claude'), (e) => seen.push(e)).complete(req)).data).toEqual({ from: 'claude' });
+    expect((await new FallbackAiClient(failing('ai_unavailable', 502), ok('claude')).complete(req)).data).toEqual({ from: 'claude' });
+    expect(seen).toHaveLength(1);
+    // A refusal is an answer, not an outage: the backup is not asked.
+    await expect(new FallbackAiClient(failing('ai_refused', 422), ok('claude')).complete(req)).rejects.toMatchObject({ code: 'ai_refused' });
+  });
+
+  it('turns the AI features on with only a Claude key when Gemini is chosen', async () => {
+    const ctx = await createTestContext(new FakeRunner(), { AI_ENABLED: 'true', AI_PROVIDER: 'gemini', ANTHROPIC_API_KEY: 'sk-test' });
+    expect((await ctx.api.inject('/api/ai/status')).json().status.enabled).toBe(true);
+    await ctx.close();
   });
 });

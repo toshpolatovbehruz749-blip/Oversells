@@ -39,7 +39,7 @@ import { registerCollabRoutes } from './collab/routes.js';
 import { VersionService } from './versions/version-service.js';
 import { CommentService } from './comments/comment-service.js';
 import { SyncTexService } from './synctex/synctex-service.js';
-import { AnthropicAiClient, type AiClient } from './ai/ai-client.js';
+import { AnthropicAiClient, FallbackAiClient, type AiClient } from './ai/ai-client.js';
 import { GeminiAiClient } from './ai/gemini-client.js';
 import { AiService } from './ai/ai-service.js';
 import { registerAiRoutes } from './ai/routes.js';
@@ -196,24 +196,34 @@ export async function buildApp(opts: BuildAppOptions): Promise<BuiltApp> {
   let aiClient: AiClient | null = null;
   if (config.AI_ENABLED) {
     if (opts.aiClient) aiClient = opts.aiClient;
-    else if (config.AI_PROVIDER === 'gemini') {
-      if (config.GEMINI_API_KEY) {
-        aiClient = new GeminiAiClient({
-          apiKey: config.GEMINI_API_KEY,
-          model: config.GEMINI_MODEL,
-          fallbackModel: config.GEMINI_FALLBACK_MODEL || undefined,
-          timeoutMs: config.AI_TIMEOUT_MS,
-          baseURL: config.GEMINI_BASE_URL,
-        });
-      } else app.log.warn('AI_PROVIDER is gemini but GEMINI_API_KEY is not set; AI assistance stays off');
-    } else if (config.ANTHROPIC_API_KEY) {
-      aiClient = new AnthropicAiClient({
-        apiKey: config.ANTHROPIC_API_KEY,
-        model: config.AI_MODEL,
-        timeoutMs: config.AI_TIMEOUT_MS,
-        baseURL: config.ANTHROPIC_BASE_URL,
-      });
-    } else app.log.warn('AI_ENABLED is true but ANTHROPIC_API_KEY is not set; AI assistance stays off');
+    else {
+      const claude = config.ANTHROPIC_API_KEY
+        ? new AnthropicAiClient({
+            apiKey: config.ANTHROPIC_API_KEY,
+            model: config.AI_MODEL,
+            timeoutMs: config.AI_TIMEOUT_MS,
+            baseURL: config.ANTHROPIC_BASE_URL,
+          })
+        : null;
+      if (config.AI_PROVIDER === 'gemini') {
+        const gemini = config.GEMINI_API_KEY
+          ? new GeminiAiClient({
+              apiKey: config.GEMINI_API_KEY,
+              model: config.GEMINI_MODEL,
+              fallbackModel: config.GEMINI_FALLBACK_MODEL || undefined,
+              timeoutMs: config.AI_TIMEOUT_MS,
+              baseURL: config.GEMINI_BASE_URL,
+            })
+          : null;
+        // A Claude key next to the Gemini one is the backup: asked when Gemini is busy or out of its limit.
+        if (gemini && claude) aiClient = new FallbackAiClient(gemini, claude, (err) => app.log.info({ err }, 'Gemini could not answer; asking Claude'));
+        else aiClient = gemini ?? claude;
+        if (!gemini) app.log.warn(claude ? 'GEMINI_API_KEY is not set; Claude answers instead' : 'AI_PROVIDER is gemini but GEMINI_API_KEY is not set; AI assistance stays off');
+      } else {
+        aiClient = claude;
+        if (!claude) app.log.warn('AI_ENABLED is true but ANTHROPIC_API_KEY is not set; AI assistance stays off');
+      }
+    }
   }
   const ai = new AiService(prisma, compile, docs, { client: aiClient, dailyLimit: config.AI_DAILY_LIMIT });
 

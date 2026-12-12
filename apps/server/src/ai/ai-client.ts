@@ -38,6 +38,31 @@ export interface AiClient {
 export const aiUnavailable = (message = 'The AI service is not available right now') =>
   new AppError(502, 'ai_unavailable', message);
 
+/** Errors that say the provider could not answer now, not that the request was wrong. */
+const PROVIDER_DOWN = new Set(['ai_busy', 'ai_unavailable']);
+
+/**
+ * Asks the main provider, and the backup one when the main one is busy, out of its limit or
+ * not answering (e.g. Gemini first, Claude when Gemini cannot). A refusal is final.
+ */
+export class FallbackAiClient implements AiClient {
+  constructor(
+    private readonly main: AiClient,
+    private readonly backup: AiClient,
+    private readonly onFallback?: (err: unknown) => void,
+  ) {}
+
+  async complete(req: AiCompletionRequest): Promise<AiCompletion> {
+    try {
+      return await this.main.complete(req);
+    } catch (err) {
+      if (!(err instanceof AppError) || !PROVIDER_DOWN.has(err.code)) throw err;
+      this.onFallback?.(err);
+      return this.backup.complete(req);
+    }
+  }
+}
+
 export interface AnthropicAiClientOptions {
   apiKey: string;
   model: string;

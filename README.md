@@ -979,7 +979,7 @@ the full list with defaults. The most important ones:
 | `ADMIN_EMAILS` | – | Comma-separated administrator e-mails |
 | `MAX_PROJECTS_PER_USER` / `USER_STORAGE_QUOTA_BYTES` | `200` / 2 GB | Default limits per user |
 | `AI_ENABLED`, `ANTHROPIC_API_KEY`, `AI_DAILY_LIMIT` | `false`, –, `30` | AI assistant |
-| `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | `claude`, –, `gemini-3.8-flash`, `gemini-3.5-flash-lite` | `gemini`: the AI features answered by Google Gemini instead of Claude (free tier: daily limits; Google uses what is sent on it to improve its products); a busy model or one whose free limit is used up hands over to the fallback model |
+| `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | `claude`, –, `gemini-3.8-flash`, `gemini-3.5-flash-lite` | `gemini`: the AI features answered by Google Gemini instead of Claude (free tier: daily limits; Google uses what is sent on it to improve its products); a busy model or one whose free limit is used up hands over to the fallback model; if `ANTHROPIC_API_KEY` is also set, Claude answers when Gemini still cannot |
 | `PAGE_DESIGN_ENABLED` | `true` | «Sahifa dizayni»; `false` hides the panel, its routes and templates |
 | `METRICS_TOKEN` | – | Enables `/metrics` (Bearer token) |
 
