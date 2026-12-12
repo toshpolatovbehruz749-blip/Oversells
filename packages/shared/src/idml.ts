@@ -63,6 +63,12 @@ export function parseXml(xml: string): XmlNode {
 
 const elements = (n: XmlNode): XmlNode[] => n.children.filter((c): c is XmlNode => typeof c !== 'string');
 /** All descendants with that local name (namespace prefixes ignored). */
+/** The LaTeX an Oversells export kept in a frame's Label (a formula or drawing), else null. */
+function latexOf(frame: XmlNode): string | null {
+  for (const kv of findAll(frame, 'KeyValuePair')) if (kv.attrs.Key === 'oversells:latex' && kv.attrs.Value) return kv.attrs.Value;
+  return null;
+}
+
 function findAll(n: XmlNode, name: string, out: XmlNode[] = []): XmlNode[] {
   for (const c of elements(n)) {
     if (c.name === name || c.name.endsWith(`:${name}`)) out.push(c);
@@ -287,7 +293,10 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
   const order: string[] = [];
   const pictures = new Set<string>();
   const addLinks = (n: XmlNode) => {
+    // Formulas and drawings Oversells exported come back as LaTeX: their PDF is not a picture.
+    const latexFrames = new Set(findAll(n, 'Rectangle').filter((r) => latexOf(r) !== null).flatMap((r) => findAll(r, 'Link')));
     for (const link of findAll(n, 'Link')) {
+      if (latexFrames.has(link)) continue;
       const uri = link.attrs.LinkResourceURI ?? '';
       const name = safeDecode(uri.slice(uri.lastIndexOf('/') + 1));
       if (name) pictures.add(name);
@@ -330,6 +339,7 @@ export function idmlToLatex(parts: Record<string, string>, title: string): IdmlR
       if (typeof c === 'string') continue;
       if (c.name === 'Content') out += escapeLatex(c.children.filter((x): x is string => typeof x === 'string').join('').replace(/\u2028/g, '\n').replace(/\t/g, ' ').replace(/[\uFEFF\u200B]/g, '')).replace(/\n/g, '\\\\ ');
       else if (c.name === 'Br') out += '\n\n';
+      else if (c.name === 'Rectangle' && latexOf(c) !== null) out += latexOf(c);
       else if (c.name === 'Footnote') out += `\\footnote{${trimBreaks(paragraphText(c).replace(/\n\n+/g, ' '))}}`;
       else if (c.name === 'CharacterStyleRange') {
         const text = inline(c);

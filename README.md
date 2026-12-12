@@ -638,9 +638,18 @@ panel next to the code (it stays usable) with:
   inline frames sized from the file (pixels and ppi) and linked to
   `Links/<name>`: a project with pictures (or uploaded fonts, put into
   «Document fonts») downloads as a `.zip` to unpack next to each other.
-  Formulas become readable text where they can (x², √D, ±, ∫₀¹, Greek
-  letters) in the «Formula (LaTeX)» character style; TikZ drawings leave
-  `[Chizma]`, tables their cells separated by tabs; the editor says how many.
+  Formulas and TikZ drawings are set by LaTeX itself with the book's own
+  preamble (fonts, size, macros) in the compile sandbox, all in one
+  `Links/formulalar.pdf` (a page each, cut to the box by the `preview`
+  package); each is an inline PDF frame showing its page, an inline formula
+  lowered by its depth so it sits on the text baseline, a tall one giving its
+  line auto leading. The PDF and the sizes are cached per project under the
+  hash of the source, so exporting again without changes does not compile.
+  Each frame keeps its LaTeX in a Label, so the IDML import turns it back
+  into the same `$…$`, `\begin{equation}…` or `tikzpicture`. When that
+  compile fails, formulas become readable text (x², √D, ±, ∫₀¹, Greek
+  letters) in the «Formula (LaTeX)» character style and drawings leave
+  `[Chizma]` (warned); tables keep their cells separated by tabs.
   **InDesignʼda ochish** (the desktop app on a Mac with InDesign): one click
   opens the project in InDesign. `desktop/mac/install-app.sh` also installs a
   small windowless helper, `~/Applications/Oversells Yordamchi.app`, for

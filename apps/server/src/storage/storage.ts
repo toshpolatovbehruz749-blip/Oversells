@@ -36,4 +36,6 @@ export const keys = {
   /** Auxiliary files of the last successful compile (one per project). */
   compileCacheDir: (projectId: string) => `projects/${projectId}/compile-cache`,
   compileCache: (projectId: string, name: string) => `projects/${projectId}/compile-cache/${name}.tar`,
+  /** Formulas and drawings set for the InDesign export (one set per project). */
+  idmlGraphicsDir: (projectId: string) => `projects/${projectId}/idml-graphics`,
 };

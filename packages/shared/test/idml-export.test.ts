@@ -3,11 +3,13 @@ import {
   defaultPageDesign,
   estimatePages,
   formulaText,
+  graphicsDocument,
   idmlToLatex,
   latexToBlocks,
   pageSetupFromLatex,
   parseXml,
   projectToIdml,
+  snippetSizes,
   type PageDesignSpec,
 } from '../src/index.js';
 
@@ -177,5 +179,71 @@ describe('page estimate', () => {
     // Two chapters of half a page each: pages 1, then 3 (odd) → 3 pages, with room to spare.
     expect(estimatePages([h1, text(600), h1, text(600)], m)).toBe(Math.ceil(3 * 1.15));
     expect(estimatePages([text(60 * 30 * 4)], m)).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('formulas and drawings as LaTeX-set pictures', () => {
+  const TEX = String.raw`\documentclass[11pt]{article}
+\usepackage{amsmath,tikz}
+\begin{document}
+Ildizlar $x_{1,2} = \frac{-b \pm \sqrt{D}}{2a}$ va yana $x^2$, keyin $x^2$.
+\begin{equation}\label{eq:a} \int_0^1 x^2\,dx = \frac{1}{3} \end{equation}
+\begin{align*} a &= b + c \\ d &= e \end{align*}
+\begin{tikzpicture} \draw (0,0) -- (1,1); \end{tikzpicture}
+\end{document}
+`;
+
+  it('collects each formula and drawing once, as a snippet of natural width', () => {
+    const r = latexToBlocks(TEX, () => null, { graphics: true });
+    expect(r.graphics!.map((g) => g.tex)).toEqual([
+      '$x_{1,2} = \\frac{-b \\pm \\sqrt{D}}{2a}$',
+      '$x^2$',
+      '$\\displaystyle \\int_0^1 x^2\\,dx = \\frac{1}{3}$',
+      '$\\displaystyle\\begin{aligned}a &= b + c \\\\ d &= e\\end{aligned}$',
+      '\\begin{tikzpicture} \\draw (0,0) -- (1,1); \\end{tikzpicture}',
+    ]);
+    expect(r.graphics!.map((g) => g.kind)).toEqual(['formula', 'formula', 'formula', 'formula', 'drawing']);
+    // Without the option nothing changes.
+    expect(latexToBlocks(TEX).graphics).toBeUndefined();
+  });
+
+  it('makes one document with the book preamble and reads the sizes from its log', () => {
+    const r = latexToBlocks(TEX, () => null, { graphics: true });
+    const doc = graphicsDocument(TEX, r.graphics!);
+    expect(doc.startsWith('\\documentclass[11pt]{article}\n\\usepackage{amsmath,tikz}')).toBe(true);
+    expect(doc).toContain('\\usepackage[active,tightpage]{preview}');
+    expect(doc.match(/\\begin\{preview\}/g)).toHaveLength(5);
+    const sizes = snippetSizes('x\nOVS-SNIP 1 11.8097pt 3.776pt 65.77095pt\nOVS-SNIP 3 16.89317pt 9.9293pt 64.79076pt\n', 3);
+    expect(sizes[0]!.width).toBeCloseTo(65.53, 1);
+    expect(sizes[0]!.depth).toBeCloseTo(3.762, 2);
+    expect(sizes[1]).toBeNull();
+    expect(sizes[2]!.height).toBeCloseTo(16.83, 1);
+  });
+
+  it('places them inline from a page of the linked PDF, an inline formula on the baseline', () => {
+    const graphic = (i: number) => (i === 1 ? null : { uri: 'file:Links/formulalar.pdf', page: i + 1, width: 60, height: 12, depth: 4 });
+    const r = projectToIdml({ title: 'F', mainTex: TEX, graphic });
+    const story = Object.entries(r.parts).find(([p, x]) => p.startsWith('Stories/') && x.includes('<PDF'))![1];
+    expect(() => parseXml(story)).not.toThrow();
+    expect(story).toContain('<PDFAttribute PageNumber="1" PDFCrop="CropMedia"');
+    expect(story).toContain('<PDFAttribute PageNumber="5"');
+    expect(story).not.toContain('PageNumber="2"');
+    expect(story.match(/LinkResourceURI="file:Links\/formulalar\.pdf"/g)).toHaveLength(4);
+    // Inline: lowered by its depth; displayed ones are not.
+    expect(story.match(/AnchorYoffset="-4"/g)).toHaveLength(1);
+    // $x^2$ had no picture: text, and the only formula warned about (twice: both places).
+    expect(story).toContain('<Content>x²</Content>');
+    expect(r.warnings).toContainEqual({ kind: 'formulas', count: 2 });
+    expect(r.warnings.find((w) => w.kind === 'drawings')).toBeUndefined();
+  });
+
+  it('comes back from InDesign as the LaTeX it was', () => {
+    const graphic = (i: number) => ({ uri: 'file:Links/formulalar.pdf', page: i + 1, width: 60, height: 12, depth: 4 });
+    const back = idmlToLatex(projectToIdml({ title: 'F', mainTex: TEX, graphic }).parts, 'F');
+    expect(back.mainTex).toContain('$x_{1,2} = \\frac{-b \\pm \\sqrt{D}}{2a}$');
+    expect(back.mainTex).toContain('\\begin{equation}\\label{eq:a} \\int_0^1 x^2\\,dx = \\frac{1}{3} \\end{equation}');
+    expect(back.mainTex).toContain('\\begin{align*} a &= b + c \\\\ d &= e \\end{align*}');
+    expect(back.mainTex).toContain('\\begin{tikzpicture} \\draw (0,0) -- (1,1); \\end{tikzpicture}');
+    expect(back.warnings.find((w) => w.kind === 'picture')).toBeUndefined();
   });
 });

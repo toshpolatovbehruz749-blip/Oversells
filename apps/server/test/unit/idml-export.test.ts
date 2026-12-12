@@ -92,6 +92,54 @@ describe('InDesign (IDML) export', () => {
     expect(warnings).toEqual(expect.arrayContaining([{ kind: 'formulas', count: 1 }, { kind: 'missingPicture', name: 'yoq.png' }]));
   });
 
+  it('sets formulas and drawings with LaTeX into Links/formulalar.pdf, once for the same text', async () => {
+    const runner = new FakeRunner();
+    runner.result = (req) => ({
+      status: 'success',
+      exitCode: 0,
+      log: req.mainFile === 'oversells-formulalar.tex' ? 'OVS-SNIP 1 9.12923pt 0.9125pt 75.05798pt\nOVS-SNIP 2 34.5pt 0.0pt 45.9pt\n' : 'log\n',
+      console: '',
+      pdf: Buffer.from('%PDF-1.5\n% formulalar\n%%EOF\n'),
+      synctex: null,
+      errorMessage: null,
+    });
+    ctx = await createTestContext(runner);
+    const p = await project('blank', 'Formulali');
+    const files = (await ctx.api.inject(`/api/projects/${p.id}`)).json().project.files as { id: string; path: string }[];
+    const main = files.find((f) => f.path === p.mainFile)!;
+    await ctx.api.inject({
+      method: 'PUT',
+      url: `/api/projects/${p.id}/files/${main.id}/content`,
+      payload: { content: '\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nTenglama $x^2-1=0$.\n\\begin{tikzpicture}\\draw (0,0)--(1,1);\\end{tikzpicture}\n\\end{document}\n' },
+    });
+    const renders = () => runner.requests.filter((r) => r.mainFile === 'oversells-formulalar.tex');
+    const res = await ctx.api.inject(`/api/projects/${p.id}/idml`);
+    expect(res.statusCode).toBe(200);
+    expect(renders()).toHaveLength(1);
+    const doc = renders()[0]!.files.find((f) => f.path === 'oversells-formulalar.tex')!.data.toString('utf8');
+    expect(doc).toContain('\\begin{preview}\\sbox\\ovssnippet{$x^2-1=0$}');
+    const pkg = unzipSync(new Uint8Array(res.rawPayload));
+    expect(Object.keys(pkg).sort()).toEqual(['Formulali.idml', 'Links/formulalar.pdf']);
+    const idml = Object.fromEntries(Object.entries(unzipSync(pkg['Formulali.idml']!)).map(([k, v]) => [k, strFromU8(v)]));
+    const story = Object.values(idml).find((v) => v.includes('<PDFAttribute'))!;
+    expect(story).toContain('PageNumber="1"');
+    expect(story).toContain('PageNumber="2"');
+    expect(JSON.parse(decodeURIComponent(res.headers['x-oversells-warnings'] as string))).toEqual([]);
+    // Unchanged text: the PDF comes from the cache.
+    expect((await ctx.api.inject(`/api/projects/${p.id}/idml`)).statusCode).toBe(200);
+    expect(renders()).toHaveLength(1);
+    // A failed compile leaves them as text, warned about.
+    runner.result = () => ({ status: 'failed', exitCode: 1, log: '! Error', console: '', pdf: null, synctex: null, errorMessage: null });
+    await ctx.api.inject({
+      method: 'PUT',
+      url: `/api/projects/${p.id}/files/${main.id}/content`,
+      payload: { content: '\\documentclass{article}\n\\begin{document}\nTenglama $y^2$.\n\\end{document}\n' },
+    });
+    const bad = await ctx.api.inject(`/api/projects/${p.id}/idml`);
+    expect(bad.headers['content-type']).toBe('application/vnd.adobe.indesign-idml-package');
+    expect(JSON.parse(decodeURIComponent(bad.headers['x-oversells-warnings'] as string))).toEqual([{ kind: 'formulas', count: 1 }]);
+  });
+
   it('takes the page size from the print settings', async () => {
     ctx = await createTestContext(new FakeRunner());
     const p = await project('blank', 'Format');

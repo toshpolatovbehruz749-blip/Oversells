@@ -32,11 +32,31 @@ export interface PictureRun {
   widthShare?: number;
   widthMm?: number;
 }
+/**
+ * A formula or a drawing to be placed as a picture (when latexToBlocks is asked for graphics):
+ * `index` into BlocksResult.graphics; `text` is the formula as readable text, used when the
+ * picture cannot be made.
+ */
+export interface GraphicRun {
+  type: 'graphic';
+  index: number;
+  display: boolean;
+  text: string;
+  /** The LaTeX as written ($…$, \\begin{equation}…), so it can come back from InDesign. */
+  source: string;
+}
 /** A forced line break (\\). */
 export interface BreakRun {
   type: 'break';
 }
-export type Run = TextRun | FootnoteRun | PictureRun | BreakRun;
+export type Run = TextRun | FootnoteRun | PictureRun | BreakRun | GraphicRun;
+
+/** LaTeX of one formula or drawing, set on its own (graphicsDocument). */
+export interface GraphicSnippet {
+  tex: string;
+  kind: 'formula' | 'drawing';
+  display: boolean;
+}
 
 export type BlockKind = 'body' | 'heading' | 'style' | 'list' | 'quote' | 'caption' | 'title';
 export interface Block {
@@ -58,6 +78,8 @@ export interface BlocksResult {
   tables: number;
   /** Pictures referred to (project paths, as written). */
   pictures: string[];
+  /** Formulas and drawings as snippets (only with `graphics: true`); identical ones are shared. */
+  graphics?: GraphicSnippet[];
   /** The document class has \chapter (book, report, memoir…). */
   chapters: boolean;
 }
@@ -128,11 +150,15 @@ export function documentBody(tex: string): string {
  * Paragraphs of a LaTeX document. `readFile` gives the text of \input / \include files
  * (a project path with or without .tex), null when there is none.
  */
-export function latexToBlocks(mainTex: string, readFile: (path: string) => string | null = () => null): BlocksResult {
+export function latexToBlocks(
+  mainTex: string,
+  readFile: (path: string) => string | null = () => null,
+  opts: { graphics?: boolean } = {},
+): BlocksResult {
   const preamble = stripComments(mainTex.slice(0, Math.max(0, mainTex.indexOf('\\begin{document}'))));
   const cls = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/.exec(preamble)?.[1] ?? 'article';
   const chapters = /book|report|memoir|scrbook|scrreprt/.test(cls);
-  const out: BlocksResult = { blocks: [], formulas: 0, drawings: 0, tables: 0, pictures: [], chapters };
+  const out: BlocksResult = { blocks: [], formulas: 0, drawings: 0, tables: 0, pictures: [], chapters, ...(opts.graphics ? { graphics: [] } : {}) };
 
   // Inlines \input/\include (depth-limited, each file once per chain).
   const expand = (text: string, depth: number, seen: Set<string>): string =>
@@ -390,9 +416,30 @@ class Parser {
     this.i = Math.min(this.s.length, j + open.length);
   }
 
-  private formula(src: string, display: boolean, style: Style): void {
+  /** Index of a snippet in out.graphics (the same LaTeX once). */
+  private snippet(tex: string, kind: GraphicSnippet['kind'], display: boolean): number {
+    const list = this.out.graphics!;
+    const found = list.findIndex((g) => g.tex === tex);
+    if (found !== -1) return found;
+    list.push({ tex, kind, display });
+    return list.length - 1;
+  }
+
+  private formula(src: string, display: boolean, style: Style, env?: string): void {
     this.out.formulas++;
     const text = formulaText(src);
+    if (this.out.graphics && src.trim()) {
+      const source = env ? `\\begin{${env}}${src}\\end{${env}}` : display ? `\\[${src}\\]` : `$${src}$`;
+      const run: GraphicRun = { type: 'graphic', index: this.snippet(formulaSnippet(src, display, env), 'formula', display), display, text, source };
+      if (display) {
+        this.endParagraph();
+        this.stack.push({ kind: this.context()?.kind ?? 'body', style: this.context()?.style, align: 'center' });
+        this.block().runs.push(run);
+        this.endParagraph();
+        this.stack.pop();
+      } else this.block().runs.push(run);
+      return;
+    }
     if (!text) return;
     if (display) {
       this.endParagraph();
@@ -726,15 +773,18 @@ class Parser {
       return;
     }
     if (MATH_ENVS.has(name)) {
-      this.formula(this.environmentBody(name), true, style);
+      this.formula(this.environmentBody(name), true, style, name);
       return;
     }
     if (DRAWING_ENVS.has(name)) {
-      this.environmentBody(name);
+      const inner = this.environmentBody(name);
       this.out.drawings++;
       this.endParagraph();
       this.stack.push({ kind: 'body', align: 'center' });
-      this.text('[Chizma]', {});
+      if (this.out.graphics) {
+        const source = `\\begin{${name}}${inner}\\end{${name}}`;
+        this.block().runs.push({ type: 'graphic', index: this.snippet(source, 'drawing', true), display: true, text: '[Chizma]', source });
+      } else this.text('[Chizma]', {});
       this.endParagraph();
       this.stack.pop();
       return;
@@ -895,4 +945,26 @@ export function formulaText(src: string): string {
 function group(s: string): string {
   const t = s.trim();
   return /^[\w.√²³α-ωΑ-Ω]+$/u.test(t) ? t : `(${t})`;
+}
+
+/** Environments of several lines and the inner form they take inside $\displaystyle …$. */
+const INNER_ENV: Record<string, string> = {
+  align: 'aligned', flalign: 'aligned', eqnarray: 'aligned', alignat: 'aligned', gather: 'gathered', multline: 'gathered',
+};
+
+/**
+ * A formula as a snippet of natural width: inline ones as $…$, displayed ones as
+ * $\displaystyle …$ (several lines in aligned/gathered); labels, tags and numbering dropped.
+ */
+export function formulaSnippet(src: string, display: boolean, env?: string): string {
+  let body = src
+    .replace(/\\(label|tag\*?)\s*\{[^{}]*\}/g, '')
+    .replace(/\\(nonumber|notag)\b/g, '')
+    .trim();
+  if (!display) return `$${body}$`;
+  const base = (env ?? '').replace(/\*$/, '');
+  if (base === 'alignat') body = body.replace(/^\s*\{\d+\}/, '');
+  if (base === 'eqnarray') body = body.replace(/&\s*([=<>]|\\[lg]eq?)\s*&/g, '&$1 ');
+  const inner = INNER_ENV[base];
+  return inner ? `$\\displaystyle\\begin{${inner}}${body}\\end{${inner}}$` : `$\\displaystyle ${body}$`;
 }

@@ -13,8 +13,10 @@ import type { Align, CharacterStyle, HeaderLine, MasterPage, PageDesignSpec, Par
  *    (page number, chapter and section through text variables, book title, text), head rule;
  *  - one text story threaded through as many pages as the book had (InDesign adds pages
  *    for overset text when it is opened with Smart Text Reflow).
- * Not taken over (warned): formulas keep their LaTeX source in the «Formula (LaTeX)»
- * character style, drawings leave «[Chizma]», tables keep their cells separated by tabs.
+ * Formulas and drawings: with `graphic` (the server sets them with LaTeX, graphics-doc.ts) they
+ * are inline PDF frames of one linked PDF (a page each) sitting on the baseline; without it
+ * (warned) formulas are readable text in the «Formula (LaTeX)» character style and drawings
+ * leave «[Chizma]». Tables keep their cells separated by tabs (warned).
  */
 
 export interface IdmlPicture {
@@ -25,6 +27,17 @@ export interface IdmlPicture {
   /** Pixels per inch stored in the file (72 when it says nothing). */
   ppi: number;
   format: 'png' | 'jpeg' | 'pdf';
+}
+
+/** A formula or drawing set by LaTeX: a page of a linked PDF and its size in points. */
+export interface IdmlGraphic {
+  uri: string;
+  /** 1-based page of the PDF. */
+  page: number;
+  width: number;
+  height: number;
+  /** Below the baseline. */
+  depth: number;
 }
 
 export interface IdmlPageSetup {
@@ -49,6 +62,11 @@ export interface IdmlExportInput {
   pages?: number | null;
   /** A picture as written in the text (rasmlar/a, rasmlar/a.png) → its file, null when missing. */
   picture?: (path: string) => IdmlPicture | null;
+  /**
+   * Formulas and drawings as pictures: called with the index into latexToBlocks(…, { graphics:
+   * true }).graphics; null keeps that one as text.
+   */
+  graphic?: (index: number) => IdmlGraphic | null;
 }
 
 export type IdmlExportWarning =
@@ -119,6 +137,10 @@ const content = (s: string) => esc(s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\
 /** The name part of a style reference: ':' and '%' escaped as InDesign does. */
 const refName = (name: string) => esc(name.replace(/%/g, '%25').replace(/:/g, '%3a').replace(/\//g, '%2f'));
 const num = (v: number) => String(Math.round(v * 1000) / 1000);
+/** An attribute value that keeps its line breaks and tabs (XML turns raw ones into spaces). */
+const attr = (s: string) => content(s).replace(/\n/g, '&#xA;').replace(/\r/g, '&#xD;').replace(/\t/g, '&#x9;');
+/** The Label key a formula or drawing frame keeps its LaTeX in (the IDML import reads it back). */
+export const IDML_LATEX_LABEL = 'oversells:latex';
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const PKG = 'xmlns:idPkg="http://ns.adobe.com/AdobeInDesign/idml/1.0/packaging"';
 
@@ -146,10 +168,14 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
   const W = pg.widthMm * MM;
   const H = pg.heightMm * MM;
   const base = fromTex.fontSize;
-  const parsed = latexToBlocks(input.mainTex, input.readFile ?? (() => null));
+  const parsed = latexToBlocks(input.mainTex, input.readFile ?? (() => null), { graphics: !!input.graphic });
   const warnings: IdmlExportWarning[] = [];
-  if (parsed.formulas) warnings.push({ kind: 'formulas', count: parsed.formulas });
-  if (parsed.drawings) warnings.push({ kind: 'drawings', count: parsed.drawings });
+  // With graphics, only the formulas and drawings that stayed text are warned about (after the story).
+  if (!input.graphic) {
+    if (parsed.formulas) warnings.push({ kind: 'formulas', count: parsed.formulas });
+    if (parsed.drawings) warnings.push({ kind: 'drawings', count: parsed.drawings });
+  }
+  const textGraphics = { formula: 0, drawing: 0 };
   if (parsed.tables) warnings.push({ kind: 'tables', count: parsed.tables });
 
   let next = 0x100;
@@ -283,6 +309,35 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
         .join('');
       return `<Footnote>${inner}</Footnote>`;
     }
+    if (r.type === 'graphic') {
+      const g = input.graphic?.(r.index) ?? null;
+      const kind = parsed.graphics?.[r.index]?.kind ?? 'formula';
+      if (!g) {
+        textGraphics[kind]++;
+        return `<Content>${content(r.text)}</Content>`;
+      }
+      const w = Math.max(0.5, g.width);
+      const h = Math.max(0.5, g.height + g.depth);
+      const rect = uid();
+      const pdf = uid();
+      const link = uid();
+      // An inline formula goes down by its depth so its baseline is the text's (InDesign: positive Y offset is up).
+      const offset = !r.display && g.depth > 0.05 ? ` AnchorYoffset="${num(-g.depth)}"` : '';
+      return (
+        `<Rectangle Self="${rect}" ContentType="GraphicType" StrokeWeight="0" FillColor="Swatch/None" StrokeColor="Swatch/None" ItemTransform="1 0 0 1 0 0">` +
+        `<Properties><Label><KeyValuePair Key="${IDML_LATEX_LABEL}" Value="${attr(r.source)}" /></Label>` +
+        `<PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>` +
+        pathPoints(0, 0, w, h) +
+        `</PathPointArray></GeometryPathType></PathGeometry></Properties>` +
+        `<AnchoredObjectSetting AnchoredPosition="InlinePosition"${offset} />` +
+        `<TextWrapPreference TextWrapMode="None" />` +
+        `<PDF Self="${pdf}" ItemTransform="1 0 0 1 0 0">` +
+        `<Properties><GraphicBounds Left="0" Top="0" Right="${num(w)}" Bottom="${num(h)}" /></Properties>` +
+        `<PDFAttribute PageNumber="${g.page}" PDFCrop="CropMedia" TransparentBackground="true" />` +
+        `<Link Self="${link}" LinkResourceURI="${esc(g.uri)}" LinkResourceFormat="$ID/Adobe Portable Document Format (PDF)" StoredState="Normal" LinkClassID="35906" LinkClientID="257" />` +
+        `</PDF></Rectangle>`
+      );
+    }
     // A picture: an inline frame with the linked file.
     const pic = input.picture?.(r.file) ?? null;
     if (!pic) {
@@ -350,7 +405,13 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
     if (b.newPage && b.kind !== 'heading') attrs.push('StartParagraph="NextPage"');
     const runs = b.runs.map((r) => charRange(r)).join('');
     // A line with an inline picture grows with it (auto leading), instead of the picture covering the lines above.
-    const props = b.runs.some((r) => r.type === 'picture') ? '<Properties><Leading type="enumeration">Auto</Leading></Properties>' : '';
+    // So does a line with a formula taller than the text (a fraction, a matrix) or a displayed one.
+    const tall = b.runs.some((r) => {
+      if (r.type !== 'graphic') return false;
+      const g = input.graphic?.(r.index);
+      return !!g && (r.display || g.height + g.depth > base * 1.45);
+    });
+    const props = b.runs.some((r) => r.type === 'picture') || tall ? '<Properties><Leading type="enumeration">Auto</Leading></Properties>' : '';
     if (props) attrs.push(`SpaceBefore="${num(base * 0.6)}"`, `SpaceAfter="${num(base * 0.3)}"`);
     return `<ParagraphStyleRange ${attrs.join(' ')}>${props}${runs}${last ? '' : `<CharacterStyleRange AppliedCharacterStyle="${NO_CHAR}"><Br/></CharacterStyleRange>`}</ParagraphStyleRange>`;
   };
@@ -358,6 +419,8 @@ export function projectToIdml(input: IdmlExportInput): IdmlExportResult {
   const mainStory = uid();
   stories.push({ self: mainStory, xml: storyXml(mainStory, blocks.map((b, i) => paragraphXml(b, i === blocks.length - 1)).join('\n')) });
   for (const m of missing) warnings.push({ kind: 'missingPicture', name: m });
+  if (textGraphics.formula) warnings.push({ kind: 'formulas', count: textGraphics.formula });
+  if (textGraphics.drawing) warnings.push({ kind: 'drawings', count: textGraphics.drawing });
 
   // --- masters ---
   const masters: MasterPage[] = design?.masters?.length
@@ -592,6 +655,7 @@ export function estimatePages(blocks: Block[], m: { lineChars: number; lines: nu
     for (const r of b.runs) {
       if (r.type === 'text') lines += r.text.length / m.lineChars;
       else if (r.type === 'picture') lines += m.lines * 0.45;
+      else if (r.type === 'graphic') lines += r.display ? (r.text === '[Chizma]' ? m.lines * 0.4 : 2) : 0.15;
       else if (r.type === 'footnote') lines += r.paragraphs.reduce((n, p) => n + p.runs.reduce((k, x) => k + (x.type === 'text' ? x.text.length : 0), 0), 0) / m.lineChars * 0.8 + 1;
       else lines += 1;
     }
