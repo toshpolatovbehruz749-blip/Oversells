@@ -12,6 +12,10 @@
 \newenvironment{savol}[1][]{\par\addvspace{0.8\baselineskip}\refstepcounter{savol}\noindent\textbf{\thesavol.}~\ignorespaces}{\par}
 \newcommand\togri[1]{\par\hspace*{1.6em}\textcolor{green!45!black}{$\checkmark$}~#1}
 \newcommand\variant[1]{\par\hspace*{1.6em}$\circ$~#1}
+% Numbers that change from variant to variant: shown as they are written in the bank.
+\newcommand\parametrlar[1]{{\footnotesize\color{blue!60!black}\ttfamily parametrlar: \detokenize{#1}}\par\noindent\ignorespaces}
+\newcommand\shart[1]{{\footnotesize\color{blue!60!black}\ttfamily shart: \detokenize{#1}}\par\noindent\ignorespaces}
+\newcommand\son[1]{\mbox{\color{blue!60!black}\ttfamily[\detokenize{#1}]}}
 
 % --- A variant -------------------------------------------------------------------------
 \newcounter{testsavol}

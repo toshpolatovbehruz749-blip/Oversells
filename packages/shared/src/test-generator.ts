@@ -11,7 +11,11 @@
  * and writes a printable test: variants A, B, C... with questions and answers
  * shuffled (reproducibly, from a seed), an answer sheet with bubbles and an
  * answer key. The layout macros live in testlar.sty (TESTLAR_STY).
+ *
+ * A question may have \parametrlar{...} (and \shart{...}): every variant then gets its own
+ * numbers, put in for \son{...} in the question and its answers (see params.ts).
  */
+import { instantiate, ParamError, questionParams, sampleParams, type ParamSpec } from './params.js';
 
 export interface TestOption {
   text: string;
@@ -23,11 +27,15 @@ export interface TestQuestion {
   options: TestOption[];
   /** 1-based line of \begin{savol} in the bank. */
   line: number;
+  /** Numbers that change from variant to variant. */
+  params?: ParamSpec;
 }
 
 export interface BankProblem {
   line: number;
-  code: 'no_correct' | 'several_correct' | 'too_few_options' | 'too_many_options' | 'unclosed';
+  code: 'no_correct' | 'several_correct' | 'too_few_options' | 'too_many_options' | 'unclosed' | 'bad_params';
+  /** What is wrong with the parameters (bad_params). */
+  message?: string;
 }
 
 export interface TestOptions {
@@ -96,8 +104,23 @@ export function parseBank(source: string): { questions: TestQuestion[]; problems
       problems.push({ line, code: 'unclosed' });
       break;
     }
-    const body = text.slice(start, end);
+    let body = text.slice(start, end);
     begin.lastIndex = end;
+    let params: ParamSpec | undefined;
+    try {
+      const found = questionParams(body);
+      if (found) {
+        params = found.spec;
+        body = found.text;
+        // One try now, so a question whose conditions can never be met is reported here.
+        const values = sampleParams(params, random(line));
+        if (!values) throw new ParamError('Shartlarni qanoatlantiradigan sonlar topilmadi');
+        instantiate(body, values);
+      }
+    } catch (err) {
+      problems.push({ line, code: 'bad_params', message: err instanceof Error ? err.message : String(err) });
+      continue;
+    }
     const options: TestOption[] = [];
     let first = -1;
     const opt = /\\(togri|variant)\s*(?=\{)/g;
@@ -113,7 +136,7 @@ export function parseBank(source: string): { questions: TestQuestion[]; problems
     else if (correct > 1) problems.push({ line, code: 'several_correct' });
     else if (options.length < 2) problems.push({ line, code: 'too_few_options' });
     else if (options.length > MAX_OPTIONS) problems.push({ line, code: 'too_many_options' });
-    else questions.push({ text: body.slice(0, first).trim(), options, line });
+    else questions.push({ text: body.slice(0, first).trim(), options, line, ...(params ? { params } : {}) });
   }
   return { questions, problems };
 }
@@ -176,7 +199,8 @@ export function generateTest(questions: TestQuestion[], opts: TestOptions): Gene
     const order = opts.shuffleQuestions ? shuffled(questions, rnd) : questions;
     const letters: string[] = [];
     out.push('', `% --- ${LETTERS[v]}-variant ---`, `\\testvariant{${title}}{${LETTERS[v]}}`);
-    for (const q of order) {
+    for (const raw of order) {
+      const q = withNumbers(raw, rnd);
       const options = opts.shuffleOptions ? shuffled(q.options, rnd) : q.options;
       letters.push(LETTERS[options.findIndex((o) => o.correct)]!);
       out.push(
@@ -214,6 +238,20 @@ export function generateTest(questions: TestQuestion[], opts: TestOptions): Gene
   return { tex: out.join('\n'), key };
 }
 
+/** The question with this variant's numbers; answers that came out equal get new numbers. */
+function withNumbers(q: TestQuestion, rnd: () => number): TestQuestion {
+  if (!q.params) return q;
+  let best: TestQuestion | null = null;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const values = sampleParams(q.params, rnd);
+    if (!values) break;
+    const made = { ...q, text: instantiate(q.text, values), options: q.options.map((o) => ({ ...o, text: instantiate(o.text, values) })) };
+    best = made;
+    if (new Set(made.options.map((o) => o.text)).size === made.options.length) return made;
+  }
+  return best ?? q;
+}
+
 /** TikZ code of the bubbles: variant letters and one row per question, in columns of 25. */
 function answerSheet(questions: number, options: number, variants: number): string {
   const lines: string[] = ['\\begin{tikzpicture}[x=0.85cm,y=-0.85cm,every node/.style={font=\\small}]'];
@@ -247,6 +285,10 @@ export const TESTLAR_STY = String.raw`% testlar.sty: Oversells test layout (the 
 \newenvironment{savol}[1][]{\par\addvspace{0.8\baselineskip}\refstepcounter{savol}\noindent\textbf{\thesavol.}~\ignorespaces}{\par}
 \newcommand\togri[1]{\par\hspace*{1.6em}\textcolor{green!45!black}{$\checkmark$}~#1}
 \newcommand\variant[1]{\par\hspace*{1.6em}$\circ$~#1}
+% Numbers that change from variant to variant: shown as they are written in the bank.
+\newcommand\parametrlar[1]{{\footnotesize\color{blue!60!black}\ttfamily parametrlar: \detokenize{#1}}\par\noindent\ignorespaces}
+\newcommand\shart[1]{{\footnotesize\color{blue!60!black}\ttfamily shart: \detokenize{#1}}\par\noindent\ignorespaces}
+\newcommand\son[1]{\mbox{\color{blue!60!black}\ttfamily[\detokenize{#1}]}}
 
 % --- A variant -------------------------------------------------------------------------
 \newcounter{testsavol}
