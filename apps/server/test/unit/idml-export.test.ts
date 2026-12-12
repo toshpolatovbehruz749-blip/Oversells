@@ -90,6 +90,19 @@ describe('InDesign (IDML) export', () => {
     expect(story).toContain('Right="144" Bottom="96"');
     const warnings = JSON.parse(decodeURIComponent(res.headers['x-oversells-warnings'] as string));
     expect(warnings).toEqual(expect.arrayContaining([{ kind: 'formulas', count: 1 }, { kind: 'missingPicture', name: 'yoq.png' }]));
+    // The package back through the import: the picture is in its place again.
+    const boundary = '----oversells-test';
+    const payload = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="Rasmli (InDesign).zip"\r\nContent-Type: application/zip\r\n\r\n`),
+      res.rawPayload,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const back = await ctx.api.inject({ method: 'POST', url: '/api/projects/import-idml', payload, headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } });
+    expect(back.statusCode).toBe(201);
+    const detail = (await ctx.api.inject(`/api/projects/${back.json().project.id}`)).json().project;
+    expect(detail.files.map((f: { path: string }) => f.path)).toContain('rasmlar/daryo.png');
+    const mainBack = detail.files.find((f: { path: string }) => f.path === 'main.tex');
+    expect((await ctx.api.inject(`/api/projects/${back.json().project.id}/files/${mainBack.id}`)).body).toMatch(/\\includegraphics\[width=\d+mm\]\{rasmlar\/daryo\.png\}/);
   });
 
   it('sets formulas and drawings with LaTeX into Links/formulalar.pdf, once for the same text', async () => {
@@ -203,7 +216,21 @@ describe('InDesign (IDML) export', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-disposition']).toContain('(CorelDRAW).zip');
     const pkg = unzipSync(new Uint8Array(res.rawPayload));
-    expect(Object.keys(pkg).sort()).toEqual(['.oversells', 'OQING.txt', 'Ona yurt - egri chiziqli.pdf', 'Ona yurt - muqova.pdf', 'Ona yurt.pdf', 'Rasmlar/rasmlar/daryo.png', 'Shriftlar/NotoSerif-Regular.ttf']);
+    expect(Object.keys(pkg).sort()).toEqual([
+      '.oversells',
+      'OQING.txt',
+      'Ona yurt - egri chiziqli.pdf',
+      'Ona yurt - muqova (CMYK).pdf',
+      'Ona yurt - muqova.pdf',
+      'Ona yurt.pdf',
+      'Rasmlar/rasmlar/daryo.png',
+      'Sahifalar/001.pdf',
+      'Sahifalar/002.pdf',
+      'Sahifalar/003.pdf',
+      'Shriftlar/NotoSerif-Regular.ttf',
+    ]);
+    expect(strFromU8(pkg['Sahifalar/002.pdf']!)).toContain('page 2');
+    expect(strFromU8(pkg['OQING.txt']!)).toContain('muqova (CMYK).pdf');
     expect(strFromU8(pkg['Ona yurt - egri chiziqli.pdf']!)).toContain('curves');
     expect(strFromU8(pkg['OQING.txt']!)).toContain('egri chiziqli.pdf');
     expect(strFromU8(pkg['.oversells']!)).toBe('app=coreldraw\n');

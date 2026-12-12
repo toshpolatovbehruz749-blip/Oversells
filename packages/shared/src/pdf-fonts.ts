@@ -59,3 +59,29 @@ export function parseFontList(text: string): PdfFont[] {
     .filter((p) => p[0]?.trim())
     .map(([name, file]) => ({ name: name!.trim(), file: file && file.trim() !== '-' && /^[^/\\]+\.(otf|ttf)$/i.test(file.trim()) ? file.trim() : null }));
 }
+
+/** input.pdf in; a tar of out/p-<n>.pdf, one file per page (pdfseparate), on stdout. */
+export const PDF_PAGES_SCRIPT = [
+  'set -u',
+  'cd /work || exit 2',
+  'tar -x -f - --no-same-owner --no-same-permissions >&2 || exit 3',
+  '[ -f input.pdf ] || { echo "pages: input.pdf missing" >&2; exit 4; }',
+  'mkdir -p out',
+  'pdfseparate input.pdf out/p-%d.pdf >&2 || exit 6',
+  'cd out && tar -c -f - .',
+].join('\n');
+
+/**
+ * input.pdf in; a tar of out/cmyk.pdf (every colour and picture in CMYK, for print) on stdout;
+ * exit 7 without Ghostscript.
+ */
+export const PDF_CMYK_SCRIPT = [
+  'set -u',
+  'cd /work || exit 2',
+  'tar -x -f - --no-same-owner --no-same-permissions >&2 || exit 3',
+  '[ -f input.pdf ] || { echo "cmyk: input.pdf missing" >&2; exit 4; }',
+  'command -v gs >/dev/null 2>&1 || { echo "cmyk: Ghostscript is not in the TeX image" >&2; exit 7; }',
+  'mkdir -p out',
+  'gs -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pdfwrite -sColorConversionStrategy=CMYK -sProcessColorModel=DeviceCMYK -dAutoRotatePages=/None -dCompatibilityLevel=1.6 -sOutputFile=out/cmyk.pdf input.pdf >&2 || exit 6',
+  'cd out && tar -c -f - cmyk.pdf',
+].join('\n');

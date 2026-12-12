@@ -6,7 +6,7 @@ export interface CompileInputFile {
 }
 
 /** Document conversions with pandoc (compiler/run-convert.sh), and the preflight of a PDF with poppler. */
-export type ConvertMode = 'docx-to-latex' | 'latex-to-docx' | 'latex-to-epub' | 'pdf-preflight' | 'docx-styles-to-latex' | 'pdf-to-text' | 'pdf-fonts' | 'pdf-outline';
+export type ConvertMode = 'docx-to-latex' | 'latex-to-docx' | 'latex-to-epub' | 'pdf-preflight' | 'docx-styles-to-latex' | 'pdf-to-text' | 'pdf-fonts' | 'pdf-outline' | 'pdf-pages' | 'pdf-cmyk';
 
 export interface CompileRequest {
   jobId: string;

@@ -36,7 +36,7 @@ kengliklari, tekislaş, çiziqlar, `\multicolumn`. Import tomonida InDesign jadv
 «Document fonts», CorelDRAW'ga «Shriftlar». Yordamçi dastur ularni sizning şriftlar papkangizga
 örnatadi. CorelDRAW uçun matni egri çiziqqa aylantirilgan PDF ham beriladi.
 
-**D. CorelDRAW paketi (6) va InDesign'dan töla qaytariş (7).**
+**D. CorelDRAW paketi (6) va InDesign'dan töla qaytariş (7).** ✅ *Bajarildi (2026-12-12).*
 
 ## Tekşiruv
 
@@ -78,4 +78,16 @@ uçun oxirgi körinişni dasturning özida siz tekşirasiz yoki ular örnatilgan
 - Eski Type1 TeX şriftlari InDesign'da işlamaydi, ular haqida ogohlantiriş çiqadi.
 - InDesign va CorelDRAW'ning özida oçib körilmagan.
 
-Keyingi: **D bosqiç** (CorelDRAW sahifalari, muqova CMYK, InDesign'dan töla qaytariş).
+## D bosqiç natijasi
+
+- CorelDRAW paketida kitobning har beti alohida PDF («Sahifalar/001.pdf» …): katta kitobning
+  kerakli qismini tez oçiş mumkin. Muqovaning bosmaxona uçun CMYK nusxasi ham bor.
+- InDesign'dan import endi InDesign paketining ZIP faylini ham qabul qiladi (InDesign'da
+  File → Package bilan yasaladi, «⬇ InDesign» tugmasi bergan ZIP ham bölaveradi). Rasmlar
+  rasmlar/ papkasiga tuşadi va matndagi öz joyiga `\includegraphics` bölib qöyiladi, şriftlar
+  fonts/ papkasiga. Sahifada erkin turgan rasmlar main.tex boşida körsatiladi.
+- Tekşirildi: Oversells → InDesign paketi → qaytib Oversells: matn, formulalar, jadval,
+  şriftlar qaytdi va loyiha xatosiz kompilyatsiya böldi.
+- InDesign va CorelDRAW'ning özida oçib körilmagan.
+
+Reja töla bajarildi (A, B, C, D).

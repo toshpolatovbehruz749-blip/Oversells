@@ -57,6 +57,10 @@ export class FakeRunner implements CompileRunner {
             { path: 'fonts.txt', data: Buffer.from('CMR10\t-\nCMMI10\t-\nPalatino-Roman\t-\nNotoSerif-Regular\tNotoSerif-Regular.ttf\n') },
             { path: 'fonts/NotoSerif-Regular.ttf', data: Buffer.from('fake ttf') },
           ]
+        : req.convert === 'pdf-pages'
+        ? [1, 2, 3].map((n) => ({ path: `p-${n}.pdf`, data: Buffer.from(`%PDF-1.5\n% page ${n}\n%%EOF\n`) }))
+        : req.convert === 'pdf-cmyk'
+        ? [{ path: 'cmyk.pdf', data: Buffer.from('%PDF-1.6\n% cmyk\n%%EOF\n') }]
         : req.convert === 'pdf-outline'
         ? [{ path: 'outlined.pdf', data: Buffer.from('%PDF-1.6\n% curves\n%%EOF\n') }]
         : req.convert === 'pdf-preflight'

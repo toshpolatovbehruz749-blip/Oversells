@@ -1,7 +1,7 @@
 import Docker from 'dockerode';
 import { PassThrough, Writable, type Duplex } from 'node:stream';
 import tar from 'tar-stream';
-import { DOCX_STYLES_SCRIPT, PDF_FONTS_SCRIPT, PDF_OUTLINE_SCRIPT, PDF_TEXT_SCRIPT, PREFLIGHT_SCRIPT } from '@oversells/shared';
+import { DOCX_STYLES_SCRIPT, PDF_CMYK_SCRIPT, PDF_FONTS_SCRIPT, PDF_OUTLINE_SCRIPT, PDF_PAGES_SCRIPT, PDF_TEXT_SCRIPT, PREFLIGHT_SCRIPT } from '@oversells/shared';
 import type { CompileRequest, CompileResult, CompileRunner } from './runner.js';
 
 export interface DockerRunnerOptions {
@@ -198,6 +198,10 @@ export class DockerRunner implements CompileRunner {
               ? { Entrypoint: ['/bin/sh', '-c', PDF_FONTS_SCRIPT, 'fonts'], Cmd: [] }
             : req.convert === 'pdf-outline'
               ? { Entrypoint: ['/bin/sh', '-c', PDF_OUTLINE_SCRIPT, 'outline'], Cmd: [] }
+            : req.convert === 'pdf-pages'
+              ? { Entrypoint: ['/bin/sh', '-c', PDF_PAGES_SCRIPT, 'pages'], Cmd: [] }
+            : req.convert === 'pdf-cmyk'
+              ? { Entrypoint: ['/bin/sh', '-c', PDF_CMYK_SCRIPT, 'cmyk'], Cmd: [] }
             : req.convert
             ? { Entrypoint: ['/usr/local/bin/run-convert'], Cmd: [req.convert, req.mainFile] }
             : { Cmd: [req.compiler, req.mainFile] }),

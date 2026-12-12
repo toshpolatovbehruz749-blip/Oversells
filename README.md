@@ -614,7 +614,13 @@ panel next to the code (it stays usable) with:
   (doubled words like «bir-biri» keep the hyphen), headings guessed
   (`\section*`). Text only; a scanned PDF has none.
 * **InDesign import** («📐 InDesign'dan import» on the project list): an
-  `.idml` becomes a project. Its stories are read in the order of their
+  `.idml`, or the `.zip` of an InDesign package (File → Package; also what
+  «⬇ InDesign» gives), becomes a project. From a package the pictures of
+  `Links/` (PNG, JPEG, PDF) go into `rasmlar/` and inline picture frames
+  become `\includegraphics[width=…mm]` in their place (frames placed freely on
+  a page are named at the top of `main.tex`), `Document fonts/` go into
+  `fonts/`; formulas and drawings of an Oversells export come back as their
+  LaTeX (their PDF is not imported). Its stories are read in the order of their
   frames on the spreads; paragraph and character styles (size, leading,
   alignment, indents, spacing, bold/italic, colour, drop caps, based-on) go
   into `sahifa.sty`, `Heading/Sarlavha/Заголовок 1–3` styles become
@@ -687,7 +693,10 @@ panel next to the code (it stays usable) with:
   the book's fonts in `Shriftlar/` (uploaded ones and those the PDF uses, as
   for InDesign), `<name> - egri chiziqli.pdf` (the same PDF with its text
   turned into curves by Ghostscript in the sandbox: exact without any font,
-  not editable as text) and `OQING.txt`, a short guide in Uzbek (File → Open,
+  not editable as text), `Sahifalar/001.pdf …` (every page on its own, from
+  `pdfseparate`, to open a big book a part at a time), the cover also as
+  `<name> - muqova (CMYK).pdf` (Ghostscript, colours and pictures in CMYK
+  for print) and `OQING.txt`, a short guide in Uzbek (File → Open,
   «Import text as: Text», fonts, Save As .cdr).
   **CorelDRAWʼda ochish** on a Mac with CorelDRAW works like the InDesign
   one: a ticket of kind `coreldraw`, the helper puts the package into
