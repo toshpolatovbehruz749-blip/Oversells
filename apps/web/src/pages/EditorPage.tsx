@@ -29,6 +29,7 @@ import { FileTree, PICTURE_DRAG_TYPE } from '../components/FileTree';
 import { CodeEditor, type CodeEditorHandle, type CommentRange } from '../components/CodeEditor';
 import { PdfViewer, type PdfHighlight, type PdfTextSelection } from '../components/PdfViewer';
 import { AppExportMenu, CorelDrawIcon, InDesignIcon } from '../components/AppExportMenu';
+import { AiTeacher } from '../components/AiTeacher';
 import { LogPanel } from '../components/LogPanel';
 import { SpellClient } from '../spell/client';
 import type { SpellMenuRequest } from '../spell/extension';
@@ -1374,6 +1375,29 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
           ]}
         />
       </header>
+      {aiStatus?.enabled && user && (
+        <AiTeacher
+          projectId={id}
+          lang={aiLang}
+          remaining={aiStatus.remaining ?? null}
+          canEdit={canEdit}
+          context={() => {
+            // The selection, or the lines around the cursor, of the file open in the editor.
+            const ed = editor.current;
+            if (!ed) return null;
+            const text = ed.text();
+            const { from, to } = ed.selection();
+            if (to > from) return `${openFileRef.current?.path ?? ''}\n${text.slice(from, to).slice(0, 5000)}`;
+            const lines = text.split('\n');
+            const at = ed.cursorLine() - 1;
+            const start = Math.max(0, at - 15);
+            const around = lines.slice(start, at + 16).map((l, i) => `${start + i + 1}${start + i === at ? '>' : ':'} ${l}`).join('\n');
+            return `${openFileRef.current?.path ?? ''}\n${around.slice(0, 5500)}`;
+          }}
+          onInsert={(latex) => editor.current?.insertAtCursor(latex)}
+          onAsked={refreshAi}
+        />
+      )}
       {spellMenu && (
         <SpellMenu
           request={spellMenu}

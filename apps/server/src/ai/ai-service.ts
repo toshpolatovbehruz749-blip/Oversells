@@ -1,5 +1,7 @@
 import type { PrismaClient, User } from '@prisma/client';
 import type {
+  AiChatDTO,
+  AiChatTurn,
   AiImageLatexDTO,
   AiExplainDTO,
   AiFixDTO,
@@ -33,6 +35,7 @@ import { designSpecSchema } from '../designs/generate.js';
 import { loadsDesign } from '../designs/design-service.js';
 import { metrics } from '../metrics.js';
 import {
+  chatPrompt,
   exercisesPrompt,
   explainPrompt,
   fixPrompt,
@@ -75,6 +78,13 @@ const EXERCISES_SCHEMA = {
   required: ['latex'],
   additionalProperties: false,
 };
+const CHAT_SCHEMA = {
+  type: 'object',
+  properties: { answer: { type: 'string' }, latex: { anyOf: [{ type: 'string' }, { type: 'null' }] } },
+  required: ['answer', 'latex'],
+  additionalProperties: false,
+};
+
 const TIKZ_SCHEMA = {
   type: 'object',
   properties: { latex: { type: 'string' }, libraries: { type: 'array', items: { type: 'string' } } },
@@ -288,6 +298,39 @@ export class AiService {
       }
     }
     return { latex: await this.inProjectLetters(projectId, latex), preambleAdditions: additions };
+  }
+
+  /**
+   * «AI oʻqituvchi»: a question about LaTeX, maths or the book, with the last turns of the
+   * conversation and the place in the document the user is at (both sent by the editor; the
+   * server keeps no history). One request of the daily quota per question.
+   */
+  async chat(
+    user: User,
+    projectId: string,
+    input: { question: string; history: AiChatTurn[]; context: string | null; lang: AiLanguage },
+  ): Promise<AiChatDTO> {
+    const client = this.requireClient();
+    const preamble = await this.preamble(projectId);
+    return this.run(
+      user,
+      projectId,
+      'chat',
+      () =>
+        client.complete({
+          system: withDesign(systemPrompt('chat', input.lang), preamble),
+          prompt: chatPrompt(input.history.slice(-10), input.question, input.context),
+          schema: CHAT_SCHEMA,
+          maxTokens: 4000,
+        }),
+      (data) => {
+        const answer = str(data, 'answer').trim();
+        const raw = (data as { latex?: unknown }).latex;
+        const latex = typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+        if (!answer && !latex) throw new AppError(502, 'ai_unavailable', 'The AI answer could not be read');
+        return { answer, latex };
+      },
+    );
   }
 
   async tikz(user: User, projectId: string, input: { description: string; lang: AiLanguage }): Promise<AiSnippetDTO> {

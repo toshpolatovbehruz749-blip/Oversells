@@ -5,6 +5,8 @@ import type {
   CoverSpec,
   IdmlWarning,
   IdmlExportWarning,
+  AiChatDTO,
+  AiChatTurn,
   AiPageDesignProposal,
   CoverGeometry,
   PageLayout,
@@ -382,6 +384,9 @@ export const api = {
     const q = new URLSearchParams({ description, lang });
     return request<{ result: AiPageDesignProposal }>('POST', `${p(id)}/ai/page-design-from-book?${q}`, form).then((r) => r.result);
   },
+  /** «AI oʻqituvchi»: a question with the last turns and the place in the document. */
+  aiChat: (id: string, input: { question: string; history: AiChatTurn[]; context: string | null; lang: AiLanguage }) =>
+    request<{ result: AiChatDTO }>('POST', `${p(id)}/ai/chat`, input).then((r) => r.result),
   aiTikz: (id: string, input: { description: string; lang: AiLanguage }) =>
     request<{ result: AiSnippetDTO }>('POST', `${p(id)}/ai/tikz`, input).then((r) => r.result),
   synctexForward: (id: string, jobId: string, file: string, line: number) =>

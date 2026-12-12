@@ -71,6 +71,7 @@ describe('AI assistance', () => {
       ['fix', { jobId: s.job.id, entry: 0, lang: 'uz' }],
       ['exercises', { topic: 'Kasrlar', count: 3, level: 'easy', lang: 'uz' }],
       ['tikz', { description: 'Uchburchak', lang: 'uz' }],
+      ['chat', { question: 'Kasr qanday yoziladi?', lang: 'uz' }],
     ] as const) {
       const res = await ctx.api.inject({ method: 'POST', url: `/api/projects/${s.projectId}/ai/${kind}`, payload });
       expect(res.statusCode).toBe(404);
@@ -213,6 +214,39 @@ describe('AI assistance', () => {
     ctx = s.ctx;
     const res = await ctx.api.inject({ method: 'POST', url: `/api/projects/${s.projectId}/ai/page-design`, payload: { description: 'Roman', lang: 'uz' } });
     expect(res.statusCode).toBe(404);
+  });
+
+  it('«AI oʻqituvchi» answers a question with the last turns and the place in the document', async () => {
+    const ai = new FakeAiClient();
+    ai.answer = () => ({ answer: 'Kasr \\frac{a}{b} bilan yoziladi.', latex: '$\\frac{1}{2}$' });
+    const s = await setup({ AI_ENABLED: 'true' }, ai);
+    ctx = s.ctx;
+    const res = await ctx.api.inject({
+      method: 'POST',
+      url: `/api/projects/${s.projectId}/ai/chat`,
+      payload: {
+        question: 'Kasrni qanday yozaman?',
+        history: [{ role: 'user', text: 'Salom' }, { role: 'assistant', text: 'Salom! Savolingiz?' }],
+        context: 'main.tex\n5> $\\frac{1}{2$',
+        lang: 'uz',
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().result).toEqual({ answer: 'Kasr \\frac{a}{b} bilan yoziladi.', latex: '$\\frac{1}{2}$' });
+    const req = ai.requests.at(-1)!;
+    expect(req.system).toContain('AI oʻqituvchi');
+    expect(req.prompt).toContain('<history>');
+    expect(req.prompt).toContain('<assistant>Salom! Savolingiz?</assistant>');
+    expect(req.prompt).toContain('<document>');
+    expect(req.prompt).toContain('<question>\nKasrni qanday yozaman?\n</question>');
+    // An answer without code: latex is null. One request of the quota each.
+    ai.answer = () => ({ answer: 'Ha.', latex: null });
+    const plain = await ctx.api.inject({ method: 'POST', url: `/api/projects/${s.projectId}/ai/chat`, payload: { question: 'Rostmi?', lang: 'uz' } });
+    expect(plain.json().result).toEqual({ answer: 'Ha.', latex: null });
+    expect((await ctx.api.inject('/api/ai/status')).json().status.remaining).toBe(28);
+    // Nonsense is refused before the AI is asked.
+    const bad = await ctx.api.inject({ method: 'POST', url: `/api/projects/${s.projectId}/ai/chat`, payload: { question: '', lang: 'uz' } });
+    expect(bad.statusCode).toBe(400);
   });
 
   it('enforces the per-user daily quota, with a per-user override', async () => {

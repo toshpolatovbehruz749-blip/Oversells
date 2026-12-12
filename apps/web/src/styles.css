@@ -3142,3 +3142,220 @@ a.user-email:hover {
 .editor-topbar .settings-link-label {
   display: none;
 }
+
+/* «AI oʻqituvchi»: the button in the corner and its chat */
+.ai-teacher {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+.ai-teacher > * {
+  pointer-events: auto;
+}
+.ai-teacher-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 22px 8px 8px;
+  border-radius: 18px;
+  border: 1px solid rgba(120, 160, 170, 0.35);
+  background: radial-gradient(120% 140% at 0% 0%, #2a2160 0%, #0d0b1f 60%);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 10px 30px rgba(20, 12, 60, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.ai-teacher-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px rgba(60, 40, 160, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  background: radial-gradient(120% 140% at 0% 0%, #322879 0%, #0d0b1f 60%);
+}
+.ai-teacher-button.open {
+  box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.45), 0 10px 30px rgba(20, 12, 60, 0.45);
+}
+.ai-teacher-robot {
+  display: block;
+  border-radius: 12px;
+  flex: none;
+}
+.ai-teacher-dot {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f4cd3d;
+  box-shadow: 0 0 0 3px #0d0b1f;
+  animation: ai-teacher-pulse 2.2s ease-in-out infinite;
+}
+@keyframes ai-teacher-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-teacher-dot { animation: none; }
+  .ai-teacher-button { transition: none; }
+}
+.ai-teacher-panel {
+  width: min(400px, calc(100vw - 32px));
+  height: min(560px, calc(100vh - 120px));
+  display: flex;
+  flex-direction: column;
+  background: var(--panel, #fff);
+  border: 1px solid var(--border, #ddd);
+  border-radius: 18px;
+  box-shadow: 0 18px 48px rgba(20, 12, 60, 0.28);
+  overflow: hidden;
+}
+.ai-teacher-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: radial-gradient(120% 160% at 0% 0%, #2a2160 0%, #0d0b1f 70%);
+  color: #fff;
+}
+.ai-teacher-head > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ai-teacher-sub {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.ai-teacher-icon {
+  background: transparent;
+  border: none;
+  color: #fff;
+  box-shadow: none;
+  font-size: 16px;
+  padding: 4px 8px;
+  opacity: 0.8;
+}
+.ai-teacher-icon:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.1);
+}
+.ai-teacher-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #f7f6fb;
+}
+.ai-teacher-hello p {
+  margin: 0 0 10px;
+  color: #3a3550;
+  line-height: 1.45;
+}
+.ai-teacher-example {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid #ddd7f3;
+  background: #fff;
+  color: #3b2f8f;
+  box-shadow: none;
+}
+.ai-teacher-example:hover {
+  background: #f0ecff;
+}
+.ai-teacher-msg {
+  max-width: 88%;
+  padding: 9px 12px;
+  border-radius: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+.ai-teacher-msg p {
+  margin: 0;
+}
+.ai-teacher-msg.user {
+  align-self: flex-end;
+  background: #3b2f8f;
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+.ai-teacher-msg.assistant {
+  align-self: flex-start;
+  background: #fff;
+  border: 1px solid #e6e2f5;
+  border-bottom-left-radius: 4px;
+}
+.ai-teacher-code {
+  margin-top: 8px;
+}
+.ai-teacher-code pre {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  background: #15122b;
+  color: #e7e3ff;
+  border-radius: 8px;
+  font-size: 12.5px;
+  white-space: pre;
+}
+.ai-teacher-code-actions {
+  display: flex;
+  gap: 6px;
+}
+.ai-teacher-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.ai-teacher-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8b7fd1;
+  animation: ai-teacher-blink 1.2s infinite ease-in-out;
+}
+.ai-teacher-dots i:nth-child(2) { animation-delay: 0.2s; }
+.ai-teacher-dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes ai-teacher-blink {
+  0%, 80%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+.ai-teacher-form {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--border, #ddd);
+  background: var(--panel, #fff);
+}
+.ai-teacher-form textarea {
+  flex: 1;
+  resize: none;
+  border-radius: 12px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.ai-teacher-form button {
+  align-self: flex-end;
+  border-radius: 12px;
+  min-width: 44px;
+}
+@media (max-width: 600px) {
+  .ai-teacher { right: 12px; bottom: 12px; }
+  .ai-teacher-label { display: none; }
+  .ai-teacher-button { padding: 6px; }
+}

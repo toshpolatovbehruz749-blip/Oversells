@@ -22,6 +22,29 @@ const ROLE: Record<AiLanguage, string> = {
 };
 
 const TASKS = {
+  chat: {
+    uz:
+      'Siz «AI oʻqituvchi» — Oversells muharriridagi samimiy yordamchisiz. Oʻqituvchi va mualliflarning LaTeX, formulalar, TikZ chizmalar, ' +
+      'darslik tuzish va matematika haqidagi savollariga oddiy, tushunarli tilda javob bering; LaTeXni yangi oʻrganayotganlarga mos yozing. ' +
+      '"answer" maydoniga oddiy matn yozing (Markdown emas, sarlavhalarsiz); kod boʻlaklarini `...` ichida bering; 2–8 jumla yetarli. ' +
+      'Agar tayyor kod yordam bersa, uni "latex" maydoniga hujjatga toʻgʻridan-toʻgʻri qoʻyiladigan parcha sifatida bering ' +
+      '(preambula va \\begin{document}siz; kerakli paket boʻlsa, javobda ayting); aks holda "latex" null boʻlsin. ' +
+      '<document> — foydalanuvchi hozir ishlayotgan joy; savol unga tegishli boʻlsa, undan foydalaning.',
+    ru:
+      'Вы «AI-учитель» — дружелюбный помощник в редакторе Oversells. Отвечайте учителям и авторам на вопросы о LaTeX, формулах, рисунках TikZ, ' +
+      'вёрстке учебников и математике простым понятным языком; пишите для тех, кто только осваивает LaTeX. ' +
+      'В поле "answer" пишите обычный текст (не Markdown, без заголовков); фрагменты кода берите в `...`; достаточно 2–8 предложений. ' +
+      'Если поможет готовый код, дайте его в поле "latex" фрагментом для прямой вставки в документ ' +
+      '(без преамбулы и \\begin{document}; если нужен пакет, скажите об этом в ответе); иначе "latex" = null. ' +
+      '<document> — место, где сейчас работает пользователь; используйте его, если вопрос о нём.',
+    en:
+      'You are «AI teacher», a friendly helper in the Oversells editor. Answer teachers and authors about LaTeX, formulas, TikZ drawings, ' +
+      'laying out textbooks and mathematics in plain words, for people who are new to LaTeX. ' +
+      'Put plain text in "answer" (not Markdown, no headings); wrap code fragments in `...`; 2–8 sentences are enough. ' +
+      'When ready code helps, give it in "latex" as a fragment to put straight into the document ' +
+      '(no preamble or \\begin{document}; say in the answer if a package is needed); otherwise "latex" is null. ' +
+      '<document> is where the user is working now; use it when the question is about it.',
+  },
   explain: {
     uz:
       'Kompilyatsiya xatosini oddiy tilda tushuntiring: nima boʻldi, nega boʻldi va qanday tuzatish mumkin. ' +
@@ -193,6 +216,17 @@ export function fixPrompt(e: ErrorContext, excerpt: string): string {
 export function exercisesPrompt(lang: AiLanguage, topic: string, count: number, level: ExerciseLevel): string {
   const l = LABELS[lang];
   return `<topic>${data(topic)}</topic>\n${l.count}: ${count}\n${l.level}: ${LEVEL[lang][level]}`;
+}
+
+/** The «AI oʻqituvchi» conversation: earlier turns, the place in the document, the new question. */
+export function chatPrompt(turns: { role: 'user' | 'assistant'; text: string }[], question: string, context: string | null): string {
+  return [
+    turns.length ? `<history>\n${turns.map((t) => `<${t.role}>${data(t.text)}</${t.role}>`).join('\n')}\n</history>` : '',
+    context ? `<document>\n${data(context)}\n</document>` : '',
+    `<question>\n${data(question)}\n</question>`,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 export function tikzPrompt(description: string): string {

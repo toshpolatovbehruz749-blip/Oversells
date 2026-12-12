@@ -34,6 +34,15 @@ const exercisesBody = z.object({
   level: z.enum(EXERCISE_LEVELS),
   lang: z.enum(AI_LANGUAGES),
 });
+const chatBody = z.object({
+  question: z.string().trim().min(1).max(4000),
+  history: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(8000) }))
+    .max(20)
+    .default([]),
+  context: z.string().max(6000).nullable().default(null),
+  lang: z.enum(AI_LANGUAGES),
+});
 const tikzBody = z.object({
   description: z.string().trim().min(3).max(2000),
   lang: z.enum(AI_LANGUAGES),
@@ -103,6 +112,12 @@ export async function registerAiRoutes(app: FastifyInstance, ai: AiService, acce
     }
     if (attachments.length === 0) throw badRequest('no_files', 'No files were uploaded');
     return { result: await ai.pageDesign(user, id, { description: query.description, lang: query.lang, attachments }) };
+  });
+
+  /** «AI oʻqituvchi»: a question with the last turns and the place in the document. */
+  app.post('/api/projects/:id/ai/chat', async (req) => {
+    const { user, id } = await guard(req, 'write');
+    return { result: await ai.chat(user, id, parse(chatBody, req.body)) };
   });
 
   app.post('/api/projects/:id/ai/tikz', async (req) => {

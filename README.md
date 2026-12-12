@@ -457,6 +457,20 @@ All features, in Uzbek with the new letters:
 [docs/imkoniyatlar/oversells-imkoniyatlari.pdf](docs/imkoniyatlar/oversells-imkoniyatlari.pdf)
 (source: `oversells-imkoniyatlari.tex`, XeLaTeX).
 
+### AI oʻqituvchi (AI teacher)
+
+When AI is on, a button «AI oʻqituvchi» (a robot on a dark violet pill, a
+yellow dot until it is first used or while an answer is unread) stays in the
+bottom-right corner of the editor. It opens a small chat: questions about
+LaTeX, formulas, TikZ, laying out a book or maths, answered in the interface
+language, with ready LaTeX when it helps («Kodga qoʻyish» puts it at the
+cursor, «Nusxa olish» copies it). Each question goes with the last ten turns
+and the selection or the 31 lines around the cursor of the open file
+(`POST /api/projects/:id/ai/chat`; the server keeps no history), the
+project's design helpers are offered to the model as for exercises and
+drawings, and it counts as one request of the daily AI quota (the header
+shows how many are left). Works with Claude and with Gemini.
+
 ### Sahifa dizayni (page design)
 
 On for everyone (a server can hide it again with `PAGE_DESIGN_ENABLED=false`;
