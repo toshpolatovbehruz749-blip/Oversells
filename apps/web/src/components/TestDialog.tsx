@@ -20,16 +20,18 @@ interface Props {
   files: FileDTO[];
   projectName: string;
   busy: boolean;
+  /** The bank file to start with. */
+  initialBank?: string;
   onCreate(req: TestRequest): void;
   onClose(): void;
 }
 
 /** "Test": variants, answer sheet and key from a question bank (\begin{savol} ... \end{savol}). */
-export function TestDialog({ files, projectName, busy, onCreate, onClose }: Props) {
+export function TestDialog({ files, projectName, busy, initialBank, onCreate, onClose }: Props) {
   const { t } = useTranslation();
   const banks = files.filter((f) => f.kind === 'text' && /\.tex$/i.test(f.path) && f.path !== 'test.tex');
   const [req, setReq] = useState<TestRequest>({
-    bank: banks.find((f) => /savol/i.test(f.path))?.path ?? banks[0]?.path ?? '',
+    bank: (initialBank && banks.some((f) => f.path === initialBank) ? initialBank : undefined) ?? banks.find((f) => /savol/i.test(f.path))?.path ?? banks[0]?.path ?? '',
     title: projectName,
     variants: 4,
     shuffleQuestions: true,

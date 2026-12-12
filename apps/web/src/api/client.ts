@@ -1,5 +1,6 @@
 import type { TestRequest } from '../components/TestDialog';
 import type {
+  BankQuestionDTO,
   AiImageLatexDTO,
   PageDesignSpec,
   CoverSpec,
@@ -103,6 +104,20 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 
 const p = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 
+export interface BankFilter {
+  q?: string;
+  topic?: string;
+  grade?: number;
+  difficulty?: number;
+}
+
+const bankQuery = (f: BankFilter) => {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') qs.set(k, String(v));
+  qs.set('limit', '200');
+  return qs.toString();
+};
+
 export const api = {
   me: () => request<{ user: UserDTO | null }>('GET', '/api/auth/me').then((r) => r.user),
   register: (email: string, password: string, name: string) =>
@@ -175,6 +190,13 @@ export const api = {
   createProject: (name: string, template?: string) =>
     request<{ project: ProjectDTO }>('POST', '/api/projects', { name, template }).then((r) => r.project),
   getProject: (id: string) => request<{ project: ProjectDetailDTO }>('GET', p(id)).then((r) => r.project),
+  bankList: (f: BankFilter) =>
+    request<{ questions: BankQuestionDTO[]; total: number; topics: Array<{ topic: string; count: number }> }>('GET', `/api/bank?${bankQuery(f)}`),
+  bankRandom: (f: BankFilter & { count: number }) =>
+    request<{ questions: BankQuestionDTO[]; available: number }>('POST', '/api/bank/random', f),
+  bankImport: (body: { text: string; topic?: string; grade?: number; difficulty?: number }) =>
+    request<{ added: number; skipped: number; problems: Array<{ line: number; code: string; message?: string }> }>('POST', '/api/bank/import', body),
+  bankDelete: (qid: string) => request<void>('DELETE', `/api/bank/${encodeURIComponent(qid)}`),
   dictionary: () => request<{ words: string[] }>('GET', '/api/me/dictionary').then((r) => r.words),
   addWord: (word: string) => request<{ word: string }>('POST', '/api/me/dictionary', { word }),
   updateProject: (id: string, patch: { name?: string; compiler?: Compiler; mainFile?: string; spellLanguage?: string }) =>

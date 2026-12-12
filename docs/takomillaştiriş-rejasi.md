@@ -39,13 +39,13 @@ Boşqa ilovalarda bular «bölişi şart» hisoblanadi:
 - Matnni tahrirlaş: soddalaştiriş, imloni tuzatiş, «bolalarga tuşunarli qil».
 - Jadval va formula yaratuvçi. Rasmlarga avtomatik izoh (alt-matn).
 
-### 4-bosqiç. O'qituvçi uçun noyob imkoniyatlar (Oversells'ning eng kuçli tomoni)
+### 4-bosqiç. O'qituvçi uçun noyob imkoniyatlar (Oversells'ning eng kuçli tomoni) — ✅ tayyor (2026-12-12), onlayn testdan taşqari
 - **Savollar banki:** barça savollaringiz bir joyda saqlanadi, mavzu, sinf va
   qiyinçilik bö'yiça belgilanadi. Test tuzişda bankdan tanlaysiz.
 - **Raqamlari avtomatik özgaradigan masalalar:** bitta masaladan 30 ta variant çiqadi,
   har birining javobi öz-özidan hisoblanadi.
 - Grafik va çizmalarni ma'lumotdan çiziş (funksiya grafigi, diagramma).
-- Onlayn test: öquvçi telefonda yeçadi, ball öz-özidan hisoblanadi.
+- Onlayn test: öquvçi telefonda yeçadi, ball öz-özidan hisoblanadi. *(hali qilinmagan: alohida katta iş)*
 
 ### 5-bosqiç. Birgalikda işlaş
 - **Özgarişlarni kuzatiş:** muharrir taklif qiladi, siz qabul yoki rad qilasiz (Overleaf,

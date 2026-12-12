@@ -125,7 +125,7 @@ export function documentMacros(text: string): Record<string, string> {
 
 type Katex = typeof import('katex').default;
 let katexPromise: Promise<Katex> | null = null;
-function loadKatex(): Promise<Katex> {
+export function loadKatex(): Promise<Katex> {
   katexPromise ??= Promise.all([import('katex'), import('katex/dist/katex.min.css')]).then(([m]) => m.default);
   return katexPromise;
 }

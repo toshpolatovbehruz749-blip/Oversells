@@ -34,12 +34,15 @@ import { LogPanel } from '../components/LogPanel';
 import { SpellClient } from '../spell/client';
 import type { SpellMenuRequest } from '../spell/extension';
 import { SpellMenu } from '../components/SpellMenu';
-import { AI_LANGUAGES, SPELL_LANGUAGES, PageDesignError, type PageLayout, type CharacterStyle, applyCharacterStyle, applyParagraphStyle, findSelectionInSource, type AiFixDTO, type AiLanguage, type AiStatusDTO, type SpellLanguage } from '@oversells/shared';
+import { AI_LANGUAGES, SPELL_LANGUAGES, TESTLAR_STY, PageDesignError, type PageLayout, type CharacterStyle, applyCharacterStyle, applyParagraphStyle, findSelectionInSource, type AiFixDTO, type AiLanguage, type AiStatusDTO, type SpellLanguage } from '@oversells/shared';
 import { AiDialog } from '../components/AiDialog';
 import { DesignDialog } from '../components/DesignDialog';
 import { SnippetMenu } from '../components/SnippetMenu';
 import { FixDialog } from '../components/FixDialog';
 import { TestDialog, type TestRequest } from '../components/TestDialog';
+import { BankDialog } from '../components/BankDialog';
+import { GraphDialog } from '../components/GraphDialog';
+import { graphPackages, preambleEdits } from '../editor/graph-code';
 import { PrintDialog } from '../components/PrintDialog';
 import { PageDesignDialog } from '../components/PageDesignDialog';
 import { ImageFormulaDialog } from '../components/ImageFormulaDialog';
@@ -212,6 +215,9 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
   /** Text the "Tuzatish" dialog was opened with. */
   const [fixText, setFixText] = useState<string | null>(null);
   const [testOpen, setTestOpen] = useState(false);
+  const [testBank, setTestBank] = useState<string | undefined>(undefined);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [graphOpen, setGraphOpen] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   // «Sahifa dizayni»: only when the server turns the feature on.
@@ -671,6 +677,41 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
     const done = fresh ? shown : await compile({ whole: true });
     if (!done?.hasPdf) throw new Error(t('editor.pdfNotMade'));
     return api.pdfUrl(id, done.id, true);
+  };
+
+  /** Questions picked in the bank: written to bank-savollar.tex (with testlar.sty to show it), then the test dialog. */
+  const makeBankFile = async (code: string) => {
+    const path = 'bank-savollar.tex';
+    const tex = [
+      '% Savollar bankidan tanlangan savollar («Bank» tugmasi). «Test» bu fayldan variantlar yaratadi.',
+      '\\documentclass[11pt,a4paper]{article}',
+      '\\usepackage{fontspec}',
+      '\\setmainfont{Noto Serif}',
+      '\\usepackage{amsmath,amssymb}',
+      '\\usepackage{testlar}',
+      '\\begin{document}',
+      '',
+      code.trimEnd(),
+      '',
+      '\\end{document}',
+      '',
+    ].join('\n');
+    try {
+      await session?.waitForUpload();
+      const existing = files.find((f) => f.path === path);
+      if (existing) await api.saveFile(id, existing.id, tex);
+      else await api.createFile(id, path, tex);
+      if (!files.some((f) => f.path === 'testlar.sty')) {
+        await api.createFile(id, 'testlar.sty', TESTLAR_STY);
+      }
+      await reloadProject();
+      toast(t('bank.testFile'));
+      setBankOpen(false);
+      setTestBank(path);
+      setTestOpen(true);
+    } catch (err) {
+      toast(errorMessage(err));
+    }
   };
 
   const makeTest = async (req: TestRequest) => {
@@ -1535,9 +1576,40 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
           onClose={() => setPrintOpen(false)}
         />
       )}
+      {graphOpen && (
+        <GraphDialog
+          onInsert={(code, kind) => {
+            setGraphOpen(false);
+            const ed = editor.current;
+            if (!ed) return;
+            const text = ed.text();
+            let { from, to } = ed.selection();
+            // A graph cannot go in the preamble: then it goes right after \begin{document}.
+            const begin = /\\begin\{document\}[^\n]*\n?/.exec(text);
+            if (begin && from < begin.index) from = to = begin.index + begin[0].length;
+            const pkg = preambleEdits(text, kind);
+            if (pkg === null) toast(t('graph.addPackage', { pkg: graphPackages(kind)[0] }));
+            ed.applyEdits([...(pkg ?? []), { from, to, insert: code + '\n' }], text);
+          }}
+          onClose={() => setGraphOpen(false)}
+        />
+      )}
+      {bankOpen && (
+        <BankDialog
+          currentText={() => (fileSession && isTexFile ? (editor.current?.text() ?? null) : null)}
+          canInsert={!!fileSession && canEdit && isTexFile}
+          onInsert={(code) => {
+            setBankOpen(false);
+            editor.current?.insertAtCursor(code);
+          }}
+          onMakeTest={makeBankFile}
+          onClose={() => setBankOpen(false)}
+        />
+      )}
       {testOpen && project && (
         <TestDialog
           files={files}
+          initialBank={testBank}
           projectName={project.name}
           busy={testBusy}
           onCreate={(req: TestRequest) => void makeTest(req)}
@@ -1725,6 +1797,12 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
                   <span className="tool-label">{t('table.button')}</span>
                 </button>
               )}
+              {fileSession && canEdit && isTexFile && (
+                <button className="small" onClick={() => setGraphOpen(true)} data-testid="graph-button" title={t('graph.hint')}>
+                  <span className="tool-icon" aria-hidden="true">📈</span>
+                  <span className="tool-label">{t('graph.button')}</span>
+                </button>
+              )}
               {canEdit && user && (
                 <button
                   className="small"
@@ -1784,7 +1862,21 @@ export function EditorPage({ projectId, share }: EditorPageProps = {}) {
                 </button>
               )}
               {canEdit && (
-                <button className="small" onClick={() => setTestOpen(true)} data-testid="test-button" title={t('test.buttonHint')}>
+                <button className="small" onClick={() => setBankOpen(true)} data-testid="bank-button" title={t('bank.hint')}>
+                  <span className="tool-icon" aria-hidden="true">🗃</span>
+                  <span className="tool-label">{t('bank.button')}</span>
+                </button>
+              )}
+              {canEdit && (
+                <button
+                  className="small"
+                  onClick={() => {
+                    setTestBank(undefined);
+                    setTestOpen(true);
+                  }}
+                  data-testid="test-button"
+                  title={t('test.buttonHint')}
+                >
                   <span className="tool-icon" aria-hidden="true">📝</span>
                   <span className="tool-label">{t('test.button')}</span>
                 </button>

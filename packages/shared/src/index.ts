@@ -1,6 +1,8 @@
 export * from './types.js';
 export * from './paths.js';
 export * from './test-generator.js';
+export * from './bank.js';
+export { formatFraction, formatNumber, instantiate, ParamError, parseParams, questionParams, sampleParams, type ParamSpec } from './params.js';
 export * from './print.js';
 export * from './latex-text.js';
 export * from './transliterate.js';

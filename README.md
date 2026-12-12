@@ -748,6 +748,47 @@ every row aligned under the question. The dialog can also leave space for the
 working after each question (1.5, 3 or 5 cm) and put a QR code with a link of
 your choice (an answers page, a Telegram post) under the answer sheet.
 
+#### Numbers that change from variant to variant
+
+```latex
+\begin{savol}[mavzu={Koʻpaytirish}, sinf=5, qiyinlik=1]
+  \parametrlar{a = 2..9, b = 11..19, c = a*b}
+  \shart{a != 5}
+  $\son{a} \cdot \son{b}$ ni hisoblang.
+  \togri{$\son{c}$}
+  \variant{$\son{c + a}$}
+  \variant{$\son{c - b}$}
+\end{savol}
+```
+
+A parameter is a range (`2..9`, `0.5..3 qadam 0.5`), a list (`{2, 3, 5, 7}`) or
+a formula of the ones before it (`+ - * / % ^`, `sqrt abs round min max ekub
+ekuk sin cos tg ln log lg tub`). `\shart` lists conditions (`a != b`, `a > b va
+ekub(a, b) == 1`). Every variant gets its own numbers; `\son{...}` puts in a
+value (decimals with a comma, `kasr(p, q)` as a reduced fraction), and the
+key marks the right answer of each variant. Numbers are drawn again when two
+answers come out the same. A question whose conditions can never hold is
+reported with its line.
+
+#### Question bank
+
+**🗃 Bank** (editor toolbar) keeps your questions outside projects, with a
+topic, a grade and a difficulty (from `[mavzu=…, sinf=…, qiyinlik=…]` or
+typed when saving). *Save the open file's questions* adds every
+`\begin{savol}` of the file (the same question is never added twice). Search
+and filter, tick questions or pick N at random, then **Add to file** or
+**Make a test**: the picked questions go into `bank-savollar.tex` and the
+Test dialog opens with it.
+
+### Graphs and charts
+
+**📈 Grafik** (editor toolbar): a function graph (several functions, one per
+line, in school notation: `x^2 - 2x - 3`, `sin(x)`, `|x|`, `sqrt(x)`), or a
+bar, line or pie chart of a small table (`name; number` per line). The
+pgfplots code is shown before it goes in; the package is added after
+`\documentclass` when the file has a preamble, and a graph is never put into
+the preamble (it goes after `\begin{document}`).
+
 ### Word and EPUB
 
 * **Word'dan import** (projects page): upload a `.docx`; text, headings,

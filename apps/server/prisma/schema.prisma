@@ -69,6 +69,7 @@ model User {
   words          UserWord[]
   aiRequests     AiRequest[]
   designs        Design[]
+  bankQuestions  BankQuestion[]
 }
 
 /// A design made by a user (built-in designs live in apps/server/designs/*.json).
@@ -100,6 +101,30 @@ model AiRequest {
 
   @@index([userId, createdAt])
   @@index([createdAt])
+}
+
+/// A question of the user's own question bank ("Savollar banki"), kept outside projects.
+/// `body` is the inside of \begin{savol}...\end{savol}; topic/grade/difficulty go into its
+/// optional argument when the question is put into a project.
+model BankQuestion {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body       String
+  /// Readable text for lists and search.
+  text       String
+  topic      String   @default("") @db.VarChar(120)
+  grade      Int?
+  difficulty Int?
+  options    Int
+  hasParams  Boolean  @default(false)
+  /// sha1 of the normalised body: the same question is not added twice.
+  hash       String   @db.VarChar(40)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, hash])
+  @@index([userId, topic])
 }
 
 /// A word the user added to their personal spell-check dictionary.
